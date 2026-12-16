@@ -1,0 +1,43 @@
+// Time-zone arithmetic on top of Intl. Instants are always epoch milliseconds.
+const fmts = new Map();
+const fmt = (tz) => {
+  if (!fmts.has(tz)) fmts.set(tz, new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  return fmts.get(tz);
+};
+export function parts(ms, tz) {
+  const o = {};
+  for (const p of fmt(tz).formatToParts(ms)) if (p.type !== 'literal') o[p.type] = +p.value;
+  return { y: o.year, m: o.month, d: o.day, h: o.hour % 24, mi: o.minute, s: o.second };
+}
+export function offset(ms, tz) {
+  const p = parts(ms, tz);
+  return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(ms / 1000) * 1000;
+}
+export function zoned(y, m, d, h, mi, tz) {
+  const local = Date.UTC(y, m - 1, d, h, mi);
+  let t = local - offset(local, tz);
+  t = local - offset(t, tz);
+  return t;
+}
+export const dayStart = (ms, tz) => { const p = parts(ms, tz); return zoned(p.y, p.m, p.d, 0, 0, tz); };
+export const dayEnd = (ms, tz) => { const p = parts(ms, tz); return zoned(p.y, p.m, p.d + 1, 0, 0, tz); };
+export const daysIn = (y) => ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365);
+const years = new Map();
+export function yearStarts(y, tz) {
+  const k = y + tz;
+  if (!years.has(k)) years.set(k, Float64Array.from({ length: daysIn(y) + 1 }, (_, i) => zoned(y, 1, 1 + i, 0, 0, tz)));
+  return years.get(k);
+}
+export const dayOfYear = (ms, tz) => { const p = parts(ms, tz); return Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(p.y, 0, 1)) / 864e5); };
+export const valid = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
+
+const pad = (n) => String(n).padStart(2, '0');
+export const clock = (ms, tz) => { if (!Number.isFinite(ms)) return '–'; const p = parts(ms + 30000, tz); return `${pad(p.h)}:${pad(p.mi)}`; };
+export const dateStr = (ms, tz, opt = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...opt }).format(ms);
+export const iso = (ms, tz) => { const p = parts(ms, tz); return `${p.y}-${pad(p.m)}-${pad(p.d)}`; };
+export function dur(ms) {
+  if (!Number.isFinite(ms)) return '–';
+  const m = Math.round(Math.abs(ms) / 6e4), h = Math.floor(m / 60);
+  return h ? `${h} h ${pad(m % 60)} m` : `${m} min`;
+}
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

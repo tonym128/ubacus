@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ubacus: real sunlight hours, mountains included</title>
+<meta name="description" content="See when the sun actually reaches any place on Earth once the terrain is taken into account. 3D shadows, sunlight maps, yearly reports and solar sizing, all in your browser.">
+<meta name="theme-color" content="#10141f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/barlow-semi-condensed-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="3D terrain view. Drag to turn, right-drag to move, scroll to zoom. Arrow keys also turn the view."></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header id="find">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="38" cy="25" r="11" fill="#ffc24d"/><path d="M4 52 25 20l21 32z" fill="#7d7ac2"/><path d="M25 20l21 32H30z" fill="#f2b445"/></svg><h1>Ubacus</h1></div>
+  <div class="search" role="search">
+    <input id="q" type="search" placeholder="Search a place, or paste coordinates" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" aria-label="Search a place or paste coordinates">
+    <ul id="hits" role="listbox" hidden></ul>
+  </div>
+  <button id="b-map" title="Pick on a flat map"><svg><use href="#i-map"/></svg><span>Map</span></button>
+  <button id="b-me" title="Use my location"><svg><use href="#i-me"/></svg><span>Near me</span></button>
+</header>
+
+<aside id="panel" aria-label="Sunlight at this place">
+  <button id="grip" aria-label="Show or hide the panel" aria-expanded="true"></button>
+  <div class="place"><h2 id="p-name">…</h2><p id="p-sub"></p></div>
+  <div id="tabs" role="tablist">
+    <button role="tab" id="t-day" aria-controls="v-day" aria-selected="true">Day</button>
+    <button role="tab" id="t-year" aria-controls="v-year" aria-selected="false" tabindex="-1">Year</button>
+    <button role="tab" id="t-cmp" aria-controls="v-cmp" aria-selected="false" tabindex="-1">Compare</button>
+    <button role="tab" id="t-pv" aria-controls="v-pv" aria-selected="false" tabindex="-1">Solar</button>
+  </div>
+  <div class="views">
+    <section id="v-day" role="tabpanel" aria-labelledby="t-day">
+      <p class="hero"><b id="d-lit">–</b> <span>of direct sun</span></p>
+      <p id="d-say" class="say">Reading the terrain…</p>
+      <table class="times">
+        <thead><tr><th></th><th scope="col">Open horizon</th><th scope="col">Here</th><th scope="col">Lost</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Sunrise</th><td><button data-jump="rise">–</button></td><td><button data-jump="first" class="here">–</button></td><td id="d-l1">–</td></tr>
+          <tr><th scope="row">Sunset</th><td><button data-jump="set">–</button></td><td><button data-jump="last" class="here">–</button></td><td id="d-l2">–</td></tr>
+          <tr><th scope="row">Daylight</th><td id="d-up">–</td><td id="d-lit2" class="here">–</td><td id="d-lost">–</td></tr>
+        </tbody>
+      </table>
+      <h3>The view from here</h3>
+      <canvas id="c-sky" data-tip role="img" aria-label="Ridge line around the pin with the sun's path on this day and at both solstices"></canvas>
+      <p class="key"><i class="k-lit"></i>Sun reaches you <i class="k-sh"></i>Hidden by terrain</p>
+      <dl class="facts">
+        <div><dt>At this moment</dt><dd id="d-now">–</dd></div>
+        <div><dt>Noon sun</dt><dd><button data-jump="noon" id="d-noon">–</button></dd></div>
+        <div><dt>Golden hour</dt><dd id="d-gold">–</dd></div>
+        <div><dt>Moon</dt><dd id="d-moon">–</dd></div>
+        <div><dt>Average cloud this month</dt><dd id="d-cloud">–</dd></div>
+        <div><dt>1 kW of panels, this month</dt><dd id="d-kwh">–</dd></div>
+      </dl>
+    </section>
+    <section id="v-year" role="tabpanel" aria-labelledby="t-year" hidden>
+      <p class="hero"><b id="y-avg">–</b> <span>a day on average</span></p>
+      <p id="y-say" class="say"></p>
+      <h3>Every day of the year</h3>
+      <canvas id="c-carpet" data-tip role="img" aria-label="Daylight chart: day of year across, time of day up. Click to jump to a moment."></canvas>
+      <p class="key"><i class="k-lit"></i>Direct sun <i class="k-sh"></i>Blocked by terrain <i class="k-tw"></i>Twilight</p>
+      <h3>Hours of sun by month</h3>
+      <canvas id="c-months" data-tip role="img" aria-label="Average daily hours of direct sun and hours lost to terrain, by month"></canvas>
+      <p class="key"><i class="k-lit"></i>Direct sun <i class="k-sh"></i>Lost to terrain</p>
+      <div class="row"><button id="b-report" class="solid">Open the full report</button></div>
+    </section>
+    <section id="v-cmp" role="tabpanel" aria-labelledby="t-cmp" hidden>
+      <p class="say">Put a pin on each side of the river and see which one gets the sun.</p>
+      <div id="pins"></div>
+      <div class="row"><button id="b-add" class="solid">Add a pin</button></div>
+      <div id="cmp-chart" hidden><h3>Sun through the year</h3><canvas id="c-lines" data-tip role="img" aria-label="Hours of direct sun per day through the year, one line per pin"></canvas><p class="key" id="cmp-key"></p></div>
+    </section>
+    <section id="v-pv" role="tabpanel" aria-labelledby="t-pv" hidden>
+      <p class="hero"><b id="s-avg">–</b> <span>kWh a day from 1 kW</span></p>
+      <p id="s-say" class="say"></p>
+      <canvas id="c-pv" data-tip role="img" aria-label="Average daily energy from 1 kW of panels by month, and energy lost to terrain"></canvas>
+      <p class="key"><i class="k-lit"></i>Yield here <i class="k-sh"></i>Lost to terrain</p>
+      <div class="fields">
+        <label>Daily use <span class="unit"><input id="s-use" type="number" min="0.5" max="500" step="0.5" value="20" inputmode="decimal">kWh</span></label>
+        <label>Share from solar <span class="unit"><input id="s-off" type="number" min="1" max="100" step="1" value="80" inputmode="numeric">%</span></label>
+        <label>Panel tilt <span class="unit"><input id="s-tilt" type="number" min="0" max="90" step="1" placeholder="best" inputmode="numeric">°</span></label>
+        <label>Facing <span class="unit"><input id="s-az" type="number" min="0" max="359" step="1" placeholder="best" inputmode="numeric">°</span></label>
+        <label class="wide">Peak sun hours, if you have measured them <span class="unit"><input id="s-psh" type="number" min="0.2" max="12" step="0.1" placeholder="use climate data" inputmode="decimal">h</span></label>
+      </div>
+      <h3 id="s-h">A system for the darkest month</h3>
+      <table class="tiers"><thead><tr><th></th><th scope="col">Panels</th><th scope="col">Battery</th></tr></thead><tbody id="s-tiers"></tbody></table>
+      <p class="fine" id="s-note"></p>
+    </section>
+  </div>
+</aside>
+
+<nav id="tools" aria-label="Map tools">
+  <button id="b-north" title="Turn north up"><svg id="needle" viewBox="0 0 24 24"><path d="M12 2l4.5 10h-9z" fill="#ff8266"/><path d="M12 22l4.5-10h-9z" fill="#c9cde0"/></svg><span>North</span></button>
+  <button id="b-heat" aria-pressed="false" title="Colour the land by hours of direct sun"><svg><use href="#i-heat"/></svg><span>Sun map</span></button>
+  <button id="b-stand" aria-pressed="false" title="Stand at the pin and look around"><svg><use href="#i-eye"/></svg><span>Stand here</span></button>
+  <button id="b-layers" aria-expanded="false" aria-controls="pop-layers" title="Map style and overlays"><svg><use href="#i-layers"/></svg><span>Layers</span></button>
+  <button id="b-export" title="Save a picture, video or report"><svg><use href="#i-save"/></svg><span>Export</span></button>
+  <button id="b-about" title="How it works, and data sources"><svg><use href="#i-info"/></svg><span>About</span></button>
+</nav>
+
+<div id="pop-layers" class="pop" hidden>
+  <fieldset><legend>Map</legend><div class="seg" id="layer"></div></fieldset>
+  <label class="sw"><input type="checkbox" id="o-names">Roads and names on satellite</label>
+  <label class="sw"><input type="checkbox" id="o-path" checked>Sun path</label>
+  <label class="sw"><input type="checkbox" id="o-contours">Contour lines</label>
+  <label class="sw"><input type="checkbox" id="o-clouds">Clouds, at the monthly average</label>
+  <label>Area and detail<select id="o-zoom"><option value="12">Wide, 46 km</option><option value="13">Standard, 23 km</option><option value="14">Fine, 12 km</option><option value="15">Finest, 6 km</option></select></label>
+  <label>Height above ground<span class="unit"><input id="o-eye" type="number" min="0" max="300" step="1" value="2">m</span></label>
+  <label>Time zone<select id="o-tz"></select></label>
+</div>
+
+<div id="legend" hidden>
+  <div class="seg" id="heat-kind"></div>
+  <div class="ramp"></div><div class="scale"><span>0 h</span><span id="heat-mid"></span><span id="heat-max"></span></div>
+</div>
+
+<section id="time" aria-label="Date and time">
+  <div class="clock"><button id="b-now" title="Jump to the present">Now</button><button id="b-prev" aria-label="Previous day">‹</button><input id="date" type="date" aria-label="Date"><button id="b-next" aria-label="Next day">›</button><output id="clock">–</output><span id="tz"></span></div>
+  <div class="strip day"><button id="p-day" class="play" aria-label="Play the day"><svg><use href="#i-play"/></svg></button><div class="track"><canvas id="c-day"></canvas><input id="r-day" type="range" min="0" max="1439" step="1" aria-label="Time of day"><i class="head" id="h-day"></i></div></div>
+  <div class="strip year"><button id="p-year" class="play" aria-label="Play the year"><svg><use href="#i-play"/></svg></button><div class="track"><canvas id="c-year"></canvas><input id="r-year" type="range" min="0" max="364" step="1" aria-label="Day of year"><i class="head" id="h-year"></i></div></div>
+</section>
+
+<div id="load" role="status" hidden><span></span><i><b></b></i></div>
+<div id="toast" role="alert" hidden></div>
+<div id="tip" hidden></div>
+<div id="spot" hidden><p></p><button data-do="move">Move pin here</button><button data-do="add">Compare this spot</button></div>
+<p id="credit"></p>
+
+<dialog id="dlg-map"><form method="dialog"><header><h2>Pick a place</h2><button class="x" aria-label="Close">×</button></header></form><canvas id="flat" tabindex="0" aria-label="World map. Click to go there."></canvas><p class="fine">Click anywhere to go there. Map © Esri and contributors.</p></dialog>
+<dialog id="dlg-export"><form method="dialog"><header><h2>Export</h2><button class="x" aria-label="Close">×</button></header></form>
+  <div class="cards">
+    <section><h3>Picture</h3><p>The current view with its times, 2560 × 1440.</p><button id="x-png" class="solid">Save picture</button></section>
+    <section><h3>Video</h3><p>1080p at 30 frames a second, rendered frame by frame.</p>
+      <label>Show<select id="x-kind"><option value="year">The year: first sun beside last sun</option><option value="day">This day, sunrise to sunset</option></select></label>
+      <label>Length<select id="x-len"><option value="12">12 seconds</option><option value="24" selected>24 seconds</option><option value="60">1 minute</option></select></label>
+      <label class="sw"><input type="checkbox" id="x-spin" checked>Circle the pin once</label>
+      <button id="x-mp4" class="solid">Make video</button></section>
+    <section><h3>Report</h3><p>Monthly table, yearly chart and pictures of first and last sun.</p><button id="x-pdf" class="solid">Save PDF</button><button id="x-csv">Save 365 days as CSV</button></section>
+  </div>
+  <div id="x-prog" hidden><progress max="1" value="0"></progress><button id="x-stop">Stop</button></div>
+</dialog>
+<dialog id="dlg-report"><form method="dialog"><header><h2 id="r-title">Report</h2><button class="x" aria-label="Close">×</button></header></form><p class="fine">Choose any time to see it on the map.</p><div class="scroll"><table id="r-table"></table></div><div class="row"><button id="r-pdf" class="solid">Save PDF</button><button id="r-csv">Save 365 days as CSV</button></div></dialog>
+<dialog id="dlg-about"><form method="dialog"><header><h2>About Ubacus</h2><button class="x" aria-label="Close">×</button></header></form>
+  <div class="prose">
+    <p>Weather apps give sunrise for a flat horizon. In a valley the sun may arrive hours later. An <em>ubac</em> is the shaded side of a valley and an <em>adret</em> the sunny one. Ubacus counts the hours for both.</p>
+    <h3>How the times are found</h3>
+    <p>From your pin, the app looks out in 1,440 directions, as far as the mountains go, and records how high the skyline stands in each. It allows for the curve of the Earth and the bending of light. The sun is on the pin whenever its upper edge clears that line.</p>
+    <h3>What to keep in mind</h3>
+    <p>Elevation data describes the ground, usually to about 30 metres. Trees, houses and small banks are not in it. Expect times within a few minutes for distant ridges and less certainty beside a steep bank. Solar figures use past weather and assume 20% system losses. Have an installer confirm a design before you buy.</p>
+    <h3>Privacy</h3>
+    <p>Everything is computed on your device. The places you look at are sent only to the map, search and weather services below, to fetch their data.</p>
+    <h3>Data</h3>
+    <ul><li>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles on AWS</a> (Mapzen, SRTM, USGS and others)</li><li>Imagery and overlays: Esri World Imagery, Transportation, Places, Topographic</li><li>Maps: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://opentopomap.org">OpenTopoMap</a></li><li>Search: <a href="https://photon.komoot.io">Photon</a> by komoot</li><li>Climate: <a href="https://open-meteo.com">Open-Meteo</a>, ERA5 reanalysis (CC-BY 4.0)</li></ul>
+  </div></dialog>
+
+<svg hidden><defs>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
+<symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+<symbol id="i-heat" viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.5"/><path d="M12 2v1.5M5.5 4.5l1 1M18.5 4.5l-1 1M3.500 10H5M19 10h1.500M2 20l6-5 4 3 4-4 6 6"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.500"/><path d="M12 8.500v7M8 11h8M12 15.500L9 22M12 15.500l3 6.500"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.500"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.500"/></symbol>
+</defs></svg>
+<noscript>Ubacus needs JavaScript and WebAssembly.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

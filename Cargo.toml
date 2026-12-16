@@ -1,0 +1,26 @@
+[package]
+name = "ubacus"
+version = "1.0.0"
+edition = "2021"
+description = "Real sunlight hours anywhere on Earth, terrain included."
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+png = "0.18"
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3.107"
+
+[dependencies.web-sys]
+version = "0.3.107"
+features = ["HtmlCanvasElement", "ImageBitmap", "WebGl2RenderingContext", "WebGlBuffer", "WebGlContextAttributes",
+  "WebGlFramebuffer", "WebGlPowerPreference", "WebGlProgram", "WebGlRenderbuffer", "WebGlShader", "WebGlTexture",
+  "WebGlUniformLocation", "WebGlVertexArrayObject", "Performance", "Window"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
