@@ -27,6 +27,8 @@ Keys: `/` search, space play, `,` and `.` previous and next day, arrows turn the
     ./build.sh            # writes dist/
     npx serve dist
 
+The about page (`web/about.html`) uses footage and figures recorded from the app itself. `node tools/film.mjs` remakes the videos, or name one, as in `node tools/film.mjs hero`. It needs a build, ffmpeg and Chromium.
+
 `wasm-opt` (binaryen) is used when present. Host `dist/` anywhere that serves static files. `.github/workflows/pages.yml` publishes to GitHub Pages once Pages is set to deploy from Actions.
 
     cargo test            # astronomy, terrain, skyline, file formats

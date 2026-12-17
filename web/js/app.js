@@ -640,7 +640,7 @@ function wire() {
   $('heat-kind').replaceChildren(...Object.entries(HEATS).map(([k, s]) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = s; b.onclick = () => setHeat(k); return b; }));
   $('b-stand').onclick = () => { const on = $('b-stand').getAttribute('aria-pressed') !== 'true'; $('b-stand').setAttribute('aria-pressed', on); engine.stand(on); if (!on) engine.look_at_pin(false); };
   $('b-layers').onclick = () => { const p = $('pop-layers'); p.hidden = !p.hidden; $('b-layers').setAttribute('aria-expanded', !p.hidden); };
-  $('b-export').onclick = () => $('dlg-export').showModal(); $('b-about').onclick = () => $('dlg-about').showModal();
+  $('b-export').onclick = () => $('dlg-export').showModal();
   $('layer').replaceChildren(...Object.entries(LAYERS).map(([k, l]) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = l.name; b.onclick = () => { S.layer = k; marks(); loadImagery(); writeUrl(); }; return b; }));
   const marks = () => { for (const b of $('layer').children) b.setAttribute('aria-pressed', b.dataset.k === S.layer); $('o-names').disabled = S.layer !== 'satellite'; };
   marks();

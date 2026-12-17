@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>About Ubacus: your real sunrise, mountains included</title>
+<meta name="description" content="In Zermatt on 21 December the sun rises at 08:08 and arrives at 11:08. Ubacus shows when the sun really reaches any place, every day of the year. Free, in your browser.">
+<meta name="theme-color" content="#0b0f1a">
+<meta property="og:title" content="Your sunrise is three hours late.">
+<meta property="og:description" content="Ubacus shows when the sun really reaches any place on Earth, mountains included.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tonym128.github.io/ubacus/about.html">
+<meta property="og:image" content="https://tonym128.github.io/ubacus/about/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="about.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header id="nav">
+  <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="38" cy="25" r="11" fill="#ffc24d"/><path d="M4 52 25 20l21 32z" fill="#7d7ac2"/><path d="M25 20l21 32H30z" fill="#f2b445"/></svg>Ubacus</a>
+  <nav aria-label="On this page"><a href="#features">Features</a><a href="#uses">Uses</a><a href="#questions">Questions</a></nav>
+  <button id="motion" aria-pressed="false">Pause motion</button>
+  <a class="cta small" href="./">Open the map</a>
+  <svg id="track" viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><path/></svg><i id="dot" aria-hidden="true"></i>
+</header>
+
+<main id="main">
+<section class="film hero" id="top">
+  <video data-clip="hero" poster="about/hero.webp" muted loop playsinline preload="none" aria-label="A midwinter day over Zermatt, from before dawn to after dusk. Shadows sweep across the valley below the Matterhorn."></video>
+  <div class="copy">
+    <h1>Your sunrise is <em>three hours late.</em></h1>
+    <p>It’s 21 December in Zermatt. Sunrise is at 08:08. The sun shows up at 11:08, because there’s a mountain in the way.</p>
+    <a class="cta" href="./">Find your real sunrise</a>
+  </div>
+  <div class="read" aria-hidden="true"><b id="h-clock">11:30</b><span id="h-say">Sun on the village</span><div class="bar"><i class="up"></i><i class="lit"></i><u></u></div></div>
+</section>
+
+<section class="film drag" id="drag">
+  <video data-clip="canyon" data-scrub poster="about/canyon.webp" muted playsinline preload="none"></video>
+  <svg class="arc" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true"><path d="M40 290 Q500 -190 960 290" vector-effect="non-scaling-stroke"/></svg>
+  <i class="sun" aria-hidden="true"></i>
+  <div class="copy"><h2>Go on. Move the sun.</h2><p id="c-say">Drag across the Grand Canyon.</p></div>
+  <input type="range" min="0" max="1000" value="120" aria-label="Time of day over the Grand Canyon">
+</section>
+
+<section class="film town">
+  <video data-clip="rjukan" poster="about/rjukan.webp" muted loop playsinline preload="none" aria-label="The valley around Rjukan, Norway, coloured by hours of direct sun for each day of the year. The valley floor stays black all winter."></video>
+  <div class="copy"><h2>This town loses the sun for five months.</h2><p>Rjukan, Norway. One frame per day, for a year. Black means no direct sun at all.</p></div>
+  <div class="read wide" aria-hidden="true"><b id="r-date">1 January</b><span id="r-say">No direct sun</span><canvas id="r-bars"></canvas></div>
+  <div class="ramp" aria-hidden="true"><span>0 h</span><i></i><span>15 h of sun</span></div>
+</section>
+
+<section class="film stand">
+  <video data-clip="stand" poster="about/stand.webp" muted loop playsinline preload="none" aria-label="The view from the floor of Yosemite Valley as the sun follows its path down behind the cliffs."></video>
+  <div class="copy"><h2>Stand there before you go.</h2><p>Yosemite Valley floor, an afternoon in October. The gold line is where the sun is heading.</p></div>
+</section>
+
+<section class="places">
+  <div class="head"><h2>Any mountain. Any day.</h2><p>Pick one to open it live.</p></div>
+  <div class="reel" tabindex="0" role="group" aria-label="Places to open">
+    <a href="./?lat=37.723&amp;lon=-119.633&amp;name=Yosemite+Valley"><video data-clip="yosemite" poster="about/yosemite.webp" muted loop playsinline preload="none"></video><span>Yosemite</span></a>
+    <a href="./?lat=-33.945&amp;lon=18.41&amp;name=Table+Mountain"><video data-clip="capetown" poster="about/capetown.webp" muted loop playsinline preload="none"></video><span>Table Mountain</span></a>
+    <a href="./?lat=-44.6414&amp;lon=167.8974&amp;name=Milford+Sound"><video data-clip="milford" poster="about/milford.webp" muted loop playsinline preload="none"></video><span>Milford Sound</span></a>
+    <a href="./?lat=35.3606&amp;lon=138.7274&amp;name=Mount+Fuji"><video data-clip="fuji" poster="about/fuji.webp" muted loop playsinline preload="none"></video><span>Mount Fuji</span></a>
+    <a href="./?lat=-13.1631&amp;lon=-72.545&amp;name=Machu+Picchu"><video data-clip="machu" poster="about/machu.webp" muted loop playsinline preload="none"></video><span>Machu Picchu</span></a>
+    <a href="./?lat=-22.9519&amp;lon=-43.2105&amp;name=Rio+de+Janeiro"><video data-clip="rio" poster="about/rio.webp" muted loop playsinline preload="none"></video><span>Rio de Janeiro</span></a>
+  </div>
+</section>
+
+<svg class="ridge" viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+
+<div class="day">
+<section class="how" id="features">
+  <div class="head"><h2>It knows your skyline.</h2><p>Ubacus measures the height of the land around you in 1,440 directions, then checks the sun against it for the whole year. This is the real view from Zermatt.</p></div>
+  <figure>
+    <canvas id="sky" role="img" aria-label="The skyline around Zermatt with the sun's path across it on the chosen day"></canvas>
+    <figcaption><output id="k-date">21 December</output><span><i class="shade"></i>Sunrise <b id="k-rise">08:08</b></span><span><i class="lit"></i>First sun <b id="k-first">11:08</b></span><span>Direct sun <b id="k-lit">4 h 03 m</b></span></figcaption>
+    <input id="k-day" type="range" min="0" max="364" value="354" aria-label="Day of the year">
+  </figure>
+</section>
+
+<section class="versus">
+  <div><h2>Same valley. Same day. Twice the sun.</h2>
+  <p class="duel"><span><b>3 h 04 m</b>East slope</span><span class="win"><b>6 h 23 m</b>West slope</span></p>
+  <p>Two spots above Zermatt, 21 December. Drop up to four pins and Ubacus compares them, today and all year.</p></div>
+  <img src="about/ui-compare.webp" width="1680" height="1400" loading="lazy" alt="Ubacus comparing the village of Zermatt with the slopes on either side">
+</section>
+
+<section class="prints">
+  <div class="head"><h2>Every place has a fingerprint.</h2><p>January to December across, midnight to midnight up. Gold is sun you get. Lavender is sun the land takes.</p></div>
+  <div class="grid" id="prints"></div>
+</section>
+
+<section class="more">
+  <div class="row"><div><h2>Will solar work here?</h2><p>Three years of hourly weather, with your skyline applied. You get a monthly yield, the best tilt and direction, and panels and battery sized for the darkest month.</p></div><img src="about/ui-solar.webp" width="760" height="1308" loading="lazy" alt="Monthly solar yield for Zermatt, with the share lost to terrain"></div>
+  <div class="row flip"><div><h2>Take it with you.</h2><p>A yearly report as a PDF. All 365 days as a spreadsheet. A big clean picture. Or a 1080p video of the light moving, like the ones on this page.</p></div><img src="about/ui-report.webp" width="910" height="1286" loading="lazy" alt="First page of a yearly sunlight report for Zermatt"></div>
+  <div class="row"><div><h2>Fits in a pocket. Works without signal.</h2><p>Places you have already opened stay on your device, so they still load at the trailhead.</p></div><img class="phone" src="about/ui-phone.webp" width="780" height="1600" loading="lazy" alt="Ubacus on a phone"></div>
+</section>
+
+<section class="uses" id="uses">
+  <h2>What people ask it</h2>
+  <dl>
+    <div><dt>“Does this house get any sun in winter?”</dt><dd><b>Buying or renting.</b> Viewings happen in June. Check December first, then compare it with the one across the road.</dd></div>
+    <div><dt>“When does light hit the north face?”</dt><dd><b>Photographing.</b> Scrub to the minute the ridge lights up, stand where you’ll stand, and note golden hour while you’re there.</dd></div>
+    <div><dt>“Is it worth putting panels here?”</dt><dd><b>Going solar.</b> Find out what the mountain costs you before someone quotes for a flat horizon.</dd></div>
+    <div><dt>“When does this slope lose the sun?”</dt><dd><b>Hiking, climbing, skiing.</b> Plan the warm side of the valley, and know when the cold arrives.</dd></div>
+    <div><dt>“Where will we wake up in sunshine?”</dt><dd><b>Camping.</b> First sun at 07:00 or at 10:30 can be one short walk apart.</dd></div>
+    <div><dt>“Which field warms up first?”</dt><dd><b>Growing.</b> Colour the whole hillside by hours of sun, for a day or the year, and plant accordingly.</dd></div>
+  </dl>
+</section>
+
+<section class="proof">
+  <h2>We checked it against the real thing.</h2>
+  <div class="facts">
+    <p><b>0.4°</b>or less. The average gap between our skyline and Swiss and Norwegian survey data, in two very narrow valleys.</p>
+    <p><b>3 days</b>at most. How far we are from the dates Rjukan is known for losing the sun and getting it back.</p>
+  </div>
+  <p class="limits"><strong>What it can’t see:</strong> trees, buildings and small banks. The land is known to about 30 metres in most places. Expect times within a few minutes for distant ridges, and less certainty right beside a steep slope.</p>
+</section>
+
+<section class="faq" id="questions">
+  <h2>Questions</h2>
+  <details><summary>What does it cost?</summary><p>Nothing. There is no account either. The code is <a href="https://github.com/tonym128/ubacus">open source</a> under Apache 2.0.</p></details>
+  <details><summary>Where does the name come from?</summary><p>An <em>ubac</em> is the shaded side of a valley. An abacus counts. Ubacus counts the shade.</p></details>
+  <details><summary>How are the times worked out?</summary><p>From your pin, the app looks out in 1,440 directions, as far as the mountains go, and records how high the skyline stands in each. It allows for the curve of the Earth and the bending of light. The sun is on the pin whenever its upper edge clears that line.</p></details>
+  <details><summary>How good are the solar figures?</summary><p>Good for deciding whether to take the next step. They use past weather and assume 20% system losses. Have an installer confirm a design before you buy.</p></details>
+  <details><summary>Who sees the places I look at?</summary><p>Everything is computed on your device and we keep no record. The map, search and weather services below receive the location, because that is how their data is fetched.</p></details>
+  <details id="data"><summary>Where does the data come from?</summary>
+    <ul><li>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles on AWS</a> (Mapzen, SRTM, USGS and others)</li><li>Imagery and overlays: Esri World Imagery, Transportation, Places, Topographic</li><li>Maps: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://opentopomap.org">OpenTopoMap</a></li><li>Search: <a href="https://photon.komoot.io">Photon</a> by komoot</li><li>Climate: <a href="https://open-meteo.com">Open-Meteo</a>, ERA5 reanalysis (CC-BY 4.0)</li></ul></details>
+</section>
+</div>
+
+<section class="film last">
+  <img src="about/last.webp" alt="" loading="lazy">
+  <div class="copy"><h2>So, when does the sun reach you?</h2><a class="cta" href="./">Open the map</a></div>
+</section>
+</main>
+<footer><p>Every picture and video here was made with Ubacus. Imagery © Esri, Maxar, Earthstar Geographics and the GIS user community.</p><p><a href="https://github.com/tonym128/ubacus">Source on GitHub</a></p></footer>
+<script type="module" src="js/about.js"></script>
+</body>
+</html>

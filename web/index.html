@@ -100,7 +100,7 @@
   <button id="b-stand" aria-pressed="false" title="Stand at the pin and look around"><svg><use href="#i-eye"/></svg><span>Stand here</span></button>
   <button id="b-layers" aria-expanded="false" aria-controls="pop-layers" title="Map style and overlays"><svg><use href="#i-layers"/></svg><span>Layers</span></button>
   <button id="b-export" title="Save a picture, video or report"><svg><use href="#i-save"/></svg><span>Export</span></button>
-  <button id="b-about" title="How it works, and data sources"><svg><use href="#i-info"/></svg><span>About</span></button>
+  <a id="b-about" href="about.html" title="What Ubacus does, how it works, and data sources"><svg><use href="#i-info"/></svg><span>About</span></a>
 </nav>
 
 <div id="pop-layers" class="pop" hidden>
@@ -145,18 +145,6 @@
   <div id="x-prog" hidden><progress max="1" value="0"></progress><button id="x-stop">Stop</button></div>
 </dialog>
 <dialog id="dlg-report"><form method="dialog"><header><h2 id="r-title">Report</h2><button class="x" aria-label="Close">×</button></header></form><p class="fine">Choose any time to see it on the map.</p><div class="scroll"><table id="r-table"></table></div><div class="row"><button id="r-pdf" class="solid">Save PDF</button><button id="r-csv">Save 365 days as CSV</button></div></dialog>
-<dialog id="dlg-about"><form method="dialog"><header><h2>About Ubacus</h2><button class="x" aria-label="Close">×</button></header></form>
-  <div class="prose">
-    <p>Weather apps give sunrise for a flat horizon. In a valley the sun may arrive hours later. An <em>ubac</em> is the shaded side of a valley and an <em>adret</em> the sunny one. Ubacus counts the hours for both.</p>
-    <h3>How the times are found</h3>
-    <p>From your pin, the app looks out in 1,440 directions, as far as the mountains go, and records how high the skyline stands in each. It allows for the curve of the Earth and the bending of light. The sun is on the pin whenever its upper edge clears that line.</p>
-    <h3>What to keep in mind</h3>
-    <p>Elevation data describes the ground, usually to about 30 metres. Trees, houses and small banks are not in it. Expect times within a few minutes for distant ridges and less certainty beside a steep bank. Solar figures use past weather and assume 20% system losses. Have an installer confirm a design before you buy.</p>
-    <h3>Privacy</h3>
-    <p>Everything is computed on your device. The places you look at are sent only to the map, search and weather services below, to fetch their data.</p>
-    <h3>Data</h3>
-    <ul><li>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles on AWS</a> (Mapzen, SRTM, USGS and others)</li><li>Imagery and overlays: Esri World Imagery, Transportation, Places, Topographic</li><li>Maps: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://opentopomap.org">OpenTopoMap</a></li><li>Search: <a href="https://photon.komoot.io">Photon</a> by komoot</li><li>Climate: <a href="https://open-meteo.com">Open-Meteo</a>, ERA5 reanalysis (CC-BY 4.0)</li></ul>
-  </div></dialog>
 
 <svg hidden><defs>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></symbol>
