@@ -2,24 +2,26 @@
 import * as T from './time.js';
 import * as W from './weather.js';
 import * as Ch from './charts.js';
-import { $, R, S, TAGS, coord, text } from './state.js';
+import { $, R, S, TAGS, coord, pin, pinTag, text } from './state.js';
 import { writeUrl } from './url.js';
-import { pinsChanged } from './place.js';
+import { pinsChanged, selectPin } from './place.js';
 import { dayInfo, pv, yearOf } from './time-control.js';
 import { avg, compass, lossText, num } from './ui.js';
 
 let refreshQ = false;
 export function refresh() { if (!refreshQ) { refreshQ = true; requestAnimationFrame(() => { refreshQ = false; if (!R.exporting) render(); }); } }
 export function renderPlace() {
-  const p = S.pins[0];
+  const p = pin(), tag = $('p-pin'), eye = $('o-eye');
+  tag.hidden = !pinTag(); tag.textContent = pinTag(); tag.title = `Pin ${pinTag()}`; tag.style.background = Ch.C.pins[S.active];
+  if (document.activeElement !== eye) eye.value = p.eye;
   text('p-name', p.name || p.near || 'Selected place');
   text('p-sub', coord(p));
   document.title = `${p.name || p.near || coord(p)} · Ubacus`;
 }
 function render() {
-  const ready = R.engine.pin_ready(0);
-  if (ready && !R.sky) { R.sky = R.engine.skyline(0); const e = R.engine.elevation(S.pins[0].lat, S.pins[0].lon); text('p-sub', `${coord(S.pins[0])} · ${Math.round(e)} m`); }
-  if (Number.isFinite(S.time)) R.day = dayInfo(0, S.time);
+  const ready = R.engine.pin_ready(S.active);
+  if (ready && !R.sky) { R.sky = R.engine.skyline(S.active); const p = pin(), e = R.engine.elevation(p.lat, p.lon); text('p-sub', `${coord(p)} · ${Math.round(e)} m`); }
+  if (Number.isFinite(S.time)) R.day = dayInfo(S.active, S.time);
   if (!R.day) return;
   renderStrips(ready);
   if (S.tab === 'day') renderDay(ready);
@@ -33,7 +35,7 @@ function renderStrips(ready) {
   let tw = R.engine.crossing(a, b, -6);
   tw = [tw[0], tw[1]];
   Ch.dayStrip($('c-day'), { start: a, end: b, info: d, tw, hours });
-  const y = yearOf(0);
+  const y = yearOf(S.active);
   Ch.yearStrip($('c-year'), y ? { v: y.map((q) => q.lit / 36e5), up: y.map((q) => q.up / 36e5) } : {});
 }
 function renderDay(ready) {
@@ -43,7 +45,7 @@ function renderDay(ready) {
   text('d-noon', `${T.clock(d.noon, tz)}, ${d.noonAlt.toFixed(0)}° high`);
   text('d-up', T.dur(d.up));
   text('d-gold', ready ? T.golden(d, S.day, R.engine.crossing(...S.day, 6), tz) : '–');
-  const m = T.parts(S.time, tz).m - 1, y = pv(0);
+  const m = T.parts(S.time, tz).m - 1, y = pv(S.active);
   text('d-cloud', `${Math.round(W.monthCloud(S.weather.data, m))}%${S.weather.measured ? '' : ' (estimate)'}`);
   text('d-kwh', y ? `${y.month[m].toFixed(1)} kWh a day` : '–');
   if (!ready) {
@@ -64,20 +66,20 @@ function renderDay(ready) {
 export function drawSky() {
   if (!R.sky || S.tab !== 'day') return;
   const n = R.engine.sky_now(S.time), st = S.starts, [jun, dec] = T.solstices(st), path = (a, b) => R.engine.sun_path(a, b, 288);
-  const key = `${S.day[0]}|${R.yearKey}|${S.pins[0].lat}|${S.pins[0].lon}`;
+  const key = `${S.day[0]}|${R.yearKey}|${pin().lat}|${pin().lon}`;
   if (S.pathKey !== key) {
     S.pathKey = key;
     S.paths = [{ pts: path(st[jun], st[jun + 1]), label: 'June solstice' }, { pts: path(st[dec], st[dec + 1]), label: 'December solstice' }, { pts: path(...S.day), main: true }];
   }
-  $('c-sky').hit = Ch.skyline($('c-sky'), { sky: R.sky, paths: S.paths, now: { az: n[0], alt: n[1], lit: n[2] }, south: S.pins[0].lat < 0 });
+  $('c-sky').hit = Ch.skyline($('c-sky'), { sky: R.sky, paths: S.paths, now: { az: n[0], alt: n[1], lit: n[2] }, south: pin().lat < 0 });
   const km = n[6] < 950 ? `${Math.round(n[6] / 10) * 10} m` : `${(n[6] / 1000).toFixed(1)} km`;
   text('d-now', n[2] ? 'Sun is on the pin' : n[1] > -0.3 ? `Sun is behind a ridge ${km} away` : n[1] > -6 ? 'Twilight' : 'Night');
   text('d-moon', `${Math.round(n[5] * 100)}% lit, ${n[4] > 0 ? `${n[4].toFixed(0)}° up` : 'below the horizon'}`);
 }
 function byMonth(y) { const o = Array.from({ length: 12 }, () => []); for (const d of y) o[T.parts(d.noon, S.tz).m - 1].push(d); return o; }
 export function renderYear() {
-  const y = yearOf(0);
-  if (y && !R.carpetImg) { const c = document.createElement('canvas'); c.width = y.length; c.height = 288; R.carpetImg = { data: R.engine.carpet(0), w: y.length, c }; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(R.carpetImg.data), y.length, 288), 0, 0); }
+  const y = yearOf(S.active);
+  if (y && !R.carpetImg) { const c = document.createElement('canvas'); c.width = y.length; c.height = 288; R.carpetImg = { data: R.engine.carpet(S.active), w: y.length, c }; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(R.carpetImg.data), y.length, 288), 0, 0); }
   const p = T.parts(S.time, S.tz);
   $('c-carpet').hit = Ch.carpet($('c-carpet'), { img: R.carpetImg?.c, days: S.starts.length - 1, day: T.dayOfYear(S.time, S.tz), minute: p.h * 60 + p.mi });
   $('b-report').disabled = !y;
@@ -97,23 +99,29 @@ function renderCompare() {
     box.replaceChildren(...S.pins.map((p, i) => {
       const e = document.createElement('div');
       e.className = 'pin';
-      e.innerHTML = `<header><b style="background:${Ch.C.pins[i]}">${TAGS[i]}</b><input maxlength="60" aria-label="Name of pin ${TAGS[i]}"><button>Remove</button></header><dl><div><dt>This day</dt><dd>–</dd></div><div><dt>June 21</dt><dd>–</dd></div><div><dt>Dec 21</dt><dd>–</dd></div><div><dt>Average</dt><dd>–</dd></div></dl>`;
+      e.innerHTML = `<header><button class="tag" style="background:${Ch.C.pins[i]}" aria-label="Show pin ${TAGS[i]}">${TAGS[i]}</button><input maxlength="60" aria-label="Name of pin ${TAGS[i]}"><button class="rm">Remove</button></header><dl><div><dt>This day</dt><dd>–</dd></div><div><dt>June 21</dt><dd>–</dd></div><div><dt>Dec 21</dt><dd>–</dd></div><div><dt>Average</dt><dd>–</dd></div></dl>`;
       const inp = e.querySelector('input');
       inp.value = p.name; inp.placeholder = p.near || coord(p);
       inp.onchange = () => { p.name = inp.value.trim(); renderPlace(); writeUrl(); };
-      const b = e.querySelector('button');
+      const b = e.querySelector('.rm');
       b.hidden = S.pins.length < 2;
-      b.onclick = () => { S.pins.splice(i, 1); S.active = 0; pinsChanged(); };
+      b.onclick = () => { S.pins.splice(i, 1); S.active = i === S.active ? 0 : S.active - (i < S.active); pinsChanged(); };
+      e.onclick = (ev) => { if (ev.target !== inp && ev.target !== b) selectPin(i); };
       return e;
     }));
   }
+  const many = S.pins.length > 1;
+  $('cmp-pick').hidden = !many;
   S.pins.forEach((p, i) => {
+    box.children[i].classList.toggle('on', many && i === S.active);
+    const tag = box.children[i].querySelector('.tag');
+    tag.disabled = !many; tag.setAttribute('aria-pressed', i === S.active);
     const dd = box.children[i].querySelectorAll('dd'), h = (v) => (Number.isFinite(v) ? T.dur(v) : '–'), y = yearOf(i);
     if (R.engine.pin_ready(i)) [S.time, ...T.solstices(S.starts).map((d) => S.starts[d] + 432e5)].forEach((t, k) => { dd[k].textContent = h(dayInfo(i, t).lit); });
     dd[3].textContent = y ? h(avg(y, (d) => d.lit)) : '…';
   });
   $('b-add').disabled = S.pins.length >= 4;
-  const all = S.pins.map((_, i) => yearOf(i)), show = S.pins.length > 1 && all.every(Boolean);
+  const all = S.pins.map((_, i) => yearOf(i)), show = many && all.every(Boolean);
   $('cmp-chart').hidden = !show;
   if (show) {
     S.lines = all.map((y, i) => ({ color: Ch.C.pins[i], v: y.map((d) => d.lit / 36e5) }));
@@ -122,9 +130,9 @@ function renderCompare() {
   }
 }
 function renderSolar() {
-  const tilt = num('s-tilt'), az = num('s-az'), best = pv(0);
+  const tilt = num('s-tilt'), az = num('s-az'), best = pv(S.active);
   if (!best) return;
-  const y = Number.isNaN(tilt) && Number.isNaN(az) ? best : pv(0, Number.isNaN(tilt) ? best.tilt : tilt, Number.isNaN(az) ? best.az : az);
+  const y = Number.isNaN(tilt) && Number.isNaN(az) ? best : pv(S.active, Number.isNaN(tilt) ? best.tilt : tilt, Number.isNaN(az) ? best.az : az);
   const a = avg(y.month, (v) => v), o = avg(y.open, (v) => v), lost = y.open.map((v, i) => Math.max(0, v - y.month[i])), w = y.month.indexOf(Math.min(...y.month));
   text('s-avg', a.toFixed(1));
   text('s-say', `Terrain costs ${Math.round((1 - a / o) * 100)}% of what open ground would give. ${y === best ? 'Best fixed angle' : 'Your angle'}: ${Math.round(y.tilt)}° tilt${y.tilt > 2 ? `, facing ${compass(y.az)} (${Math.round(y.az)}°)` : ''}.`);

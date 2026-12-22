@@ -1,6 +1,6 @@
 // Drives the built site in Chromium against the live data services. Run ./build.sh first.
 // CHROME=/path/to/chromium overrides the browser. Screenshots and exports land in tests/out.
-// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video context frame. Each stands alone, so they can
+// Name groups to run only those: node tests/e2e.mjs rjukan shadows map pins files pdf video context frame. Each stands alone, so they can
 // run side by side, except `frame`, which times the GPU and needs the machine to itself.
 // SOFTWARE_GL=1 draws on the CPU, for machines with no graphics card.
 // FIXTURES=dir replays service responses from dir, and records any that are missing.
@@ -17,7 +17,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
 await new Promise((r) => srv.listen(0, r));
 const soft = !!process.env.SOFTWARE_GL;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
-const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video', 'context'], only = process.argv.slice(2);
+const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'pins', 'files', 'pdf', 'video', 'context'], only = process.argv.slice(2);
 for (const n of only) assert.ok(GROUPS.includes(n), `unknown group ${n}; choose from ${GROUPS.join(', ')}`);
 const store = process.env.FIXTURES && path.resolve(process.env.FIXTURES);
 if (store) fs.mkdirSync(store, { recursive: true });
@@ -88,6 +88,74 @@ await test('map', 'sunlight map, tabs and screenshots', async () => {
   for (const t of ['pv', 'cmp', 'day']) await p.click(`#t-${t}`);
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${out}/day.png` });
+  await p.close();
+});
+await test('pins', 'every tab, the height and the exports follow the chosen pin', async () => {
+  const p = await zermatt();
+  const txt = (id) => p.textContent(`#${id}`), measured = (n) => p.waitForFunction((n) => ubacus.state.pins.length === n && ubacus.state.pins.every((_, i) => ubacus.engine.year_ready(i)), n, { timeout: 60000 });
+  // What the page shows, beside what the engine says about pin i. Tabs draw on the next frame.
+  const shown = async (i) => {
+    const o = {};
+    for (const [t, ids] of [['day', ['p-pin', 'p-name', 'p-sub', 'd-lit2']], ['year', ['y-avg', 'y-say']], ['pv', ['s-avg', 's-say']]]) { await p.click(`#t-${t}`); await p.waitForTimeout(300); for (const id of ids) o[id] = await txt(id); }
+    o.eye = +await p.inputValue('#o-eye');
+    const want = await p.evaluate(async (i) => { const T = await import('./js/time.js'), W = await import('./js/time-control.js'), y = ubacus.yearOf(i), k = W.pv(i).month, q = ubacus.state.pins[i]; return { lit: T.dur(ubacus.dayInfo(i, ubacus.state.time).lit), avg: T.dur(y.reduce((s, d) => s + d.lit, 0) / y.length), kwh: (k.reduce((s, v) => s + v, 0) / 12).toFixed(1), eye: q.eye, lat: Math.abs(q.lat).toFixed(4), name: q.name || 'Selected place' }; }, i);
+    assert.equal(o['d-lit2'], want.lit); assert.equal(o['y-avg'], want.avg); assert.equal(o['s-avg'], want.kwh); assert.equal(o.eye, want.eye); assert.equal(o['p-name'], want.name);
+    assert.ok(o['p-sub'].startsWith(want.lat) && o['p-sub'].endsWith(' m'), o['p-sub']);
+    return o;
+  };
+  const csv = async (i) => {
+    const [d] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => document.getElementById('x-csv').click())]);
+    const lit = fs.readFileSync(await d.path(), 'utf8').split('\n').slice(1).map((r) => r.split(',')[8]);
+    assert.deepEqual(lit, await p.evaluate((i) => ubacus.yearOf(i).map((d) => (d.lit / 36e5).toFixed(2)), i));
+    return d.suggestedFilename();
+  };
+  const active = () => p.evaluate(() => ubacus.state.active);
+  const height = async (v) => { await p.evaluate((v) => { const e = document.getElementById('o-eye'); e.value = v; e.onchange({ target: e }); }, v); await measured(2); };
+  const alone = await shown(0);
+  assert.equal(await p.isVisible('#p-pin'), false);
+  assert.equal(await csv(0), 'ubacus-year.csv');
+  await p.click('#t-cmp'); await p.click('#b-add'); await p.mouse.click(1100, 330);
+  await measured(2);
+  assert.equal(await active(), 0);
+  // Choosing keeps every skyline and year: nothing is measured again.
+  await p.click('.pin:nth-child(2) .tag');
+  assert.ok(await p.evaluate(() => [0, 1].every((i) => ubacus.engine.pin_ready(i) && ubacus.engine.year_ready(i))));
+  assert.equal(await active(), 1);
+  await height(40);
+  const b = await shown(1);
+  assert.deepEqual([b['p-pin'], b.eye], ['B', 40]);
+  assert.notEqual(b['y-say'], alone['y-say']); assert.notEqual(b['s-say'], alone['s-say']);
+  assert.equal(await csv(1), 'ubacus-year-B.csv');
+  await p.click('#t-cmp');
+  await p.screenshot({ path: `${out}/pins.png` });
+  // Back by clicking the marker, then the whole of A must be as it was.
+  await p.waitForTimeout(1200);
+  const at = await p.evaluate(() => { const a = ubacus.engine.labels(innerWidth / innerHeight); return [a[2] * innerWidth, a[3] * innerHeight]; });
+  await p.mouse.click(...at);
+  assert.equal(await active(), 0);
+  assert.deepEqual(await shown(0), { ...alone, 'p-pin': 'A' });
+  assert.equal(await csv(0), 'ubacus-year-A.csv');
+  // Renaming and removing leave the right pin chosen.
+  await p.click('#t-cmp'); await p.click('.pin:nth-child(2) dl');
+  await p.fill('.pin:nth-child(2) input', 'Far bank'); await p.press('.pin:nth-child(2) input', 'Enter');
+  assert.equal(await txt('p-name'), 'Far bank');
+  // So does loading the land again. Moving moves the chosen pin only.
+  await p.evaluate(() => { const z = document.getElementById('o-zoom'); z.onchange({ target: z }); });
+  await measured(2);
+  assert.equal(await active(), 1);
+  const was = await p.evaluate(() => ubacus.state.pins.map((q) => ({ ...q })));
+  await p.mouse.click(1000, 600); await p.click('#spot [data-do=move]');
+  const now = await p.evaluate(() => ubacus.state.pins);
+  assert.deepEqual([await active(), now[0], now[1].eye], [1, was[0], 40]);
+  assert.notEqual(now[1].lat, was[1].lat);
+  await measured(2);
+  const moved = await shown(1);
+  await p.click('#t-cmp');
+  await p.click('.pin:nth-child(1) .rm');
+  await measured(1);
+  const left = await shown(0);
+  assert.deepEqual([await active(), left['p-name'], left.eye, left['d-lit2'], left['y-say']], [0, 'Selected place', 40, moved['d-lit2'], moved['y-say']]);
+  assert.equal(await p.isVisible('#p-pin'), false);
   await p.close();
 });
 for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-png', 'PNG', 1]]], ['pdf', [['#x-pdf', '%PDF', 0]]], ['video', [['#x-mp4', 'ftyp', 4]]]]) await test(group, `exports: ${group}`, async () => {
