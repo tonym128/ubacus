@@ -1,6 +1,6 @@
 // Drives the built site in Chromium against the live data services. Run ./build.sh first.
 // CHROME=/path/to/chromium overrides the browser. Screenshots and exports land in tests/out.
-// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video context link frame. Each stands alone, so they can
+// Name groups to run only those: node tests/e2e.mjs rjukan shadows map pins files pdf video context link frame. Each stands alone, so they can
 // run side by side, except `frame`, which times the GPU and needs the machine to itself.
 // SOFTWARE_GL=1 draws on the CPU, for machines with no graphics card.
 // FIXTURES=dir replays service responses from dir, and records any that are missing.
@@ -17,7 +17,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
 await new Promise((r) => srv.listen(0, r));
 const soft = !!process.env.SOFTWARE_GL;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
-const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video', 'context', 'link'], only = process.argv.slice(2);
+const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'pins', 'files', 'pdf', 'video', 'context', 'link'], only = process.argv.slice(2);
 for (const n of only) assert.ok(GROUPS.includes(n), `unknown group ${n}; choose from ${GROUPS.join(', ')}`);
 const store = process.env.FIXTURES && path.resolve(process.env.FIXTURES);
 if (store) fs.mkdirSync(store, { recursive: true });
@@ -35,9 +35,10 @@ async function fixture(route) {
     await route.fulfill({ status: 200, contentType: JSON.parse(fs.readFileSync(`${f}.json`)).type, headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(`${f}.bin`) });
   } catch (e) { await route.abort().catch(() => {}); if (!/closed|disposed|already handled/i.test(String(e))) console.log(`    fixture: ${String(e).split('\n')[0]}`); }
 }
-async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 1440, height: 900 }) {
+async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 1440, height: 900 }, setup = () => {}) {
   const p = await browser.newPage({ viewport, acceptDownloads: true });
   if (store) await p.route((u) => u.hostname !== 'localhost' && u.protocol.startsWith('http'), fixture);
+  await setup(p);
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(`http://localhost:${srv.address().port}/?${q}${soft ? '&quality=0' : ''}`);
@@ -47,13 +48,22 @@ async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 
 const test = async (group, name, f) => { if (only.length && !only.includes(group)) return; const t = Date.now(); await f(); console.log(`ok  ${name}  (${Date.now() - t} ms)`); };
 
 await test('rjukan', 'Rjukan has no sun from about 28 September to 12 March', async () => {
-  const p = await open(`lat=59.8789&lon=8.5935&layer=relief&tz=Europe/Oslo&time=${Date.UTC(2026, 5, 1, 12)}`);
+  const p = await open(`lat=59.8789&lon=8.5935&layer=relief&tz=Europe/Oslo&time=${Date.UTC(2026, 5, 1, 12)}`, undefined, (p) => p.route('https://api.open-meteo.com/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { timezone: 'Europe/Oslo', hourly: { time: Array.from({ length: 96 }, (_, i) => Date.UTC(2026, 4, 31, 22 + i) / 1000), sunshine_duration: Array(96).fill(1800) } } })));
   const lit = await p.evaluate(() => ubacus.yearOf(0).map((d) => d.lit));
   const first = lit.findIndex((v) => v > 0), last = lit.findLastIndex((v) => v > 0);
   assert.ok(Math.abs(first - 70) <= 4, `returns on day ${first}`);
   assert.ok(Math.abs(last - 270) <= 4, `leaves on day ${last}`);
+  // The forecast stands in for 1 to 4 June 2026, with half of every hour sunny.
+  const row = () => p.evaluate(() => new Promise((ok) => setTimeout(() => { const e = document.getElementById('d-sunny'), d = ubacus.dayInfo(0, ubacus.state.time); ok([e.parentElement.hidden, e.textContent, d.lit]); }, 300)));
+  const [hidden, says, sun] = await row(), [, h, m] = says.match(/^about (\d+) h (\d\d) m of /);
+  assert.equal(hidden, false);
+  assert.ok(Math.abs((h * 60 + +m) * 6e4 - sun / 2) < 30 * 6e4, says);
+  await p.click('#b-prev');
+  assert.equal((await row())[0], true, 'no forecast for the day before');
   await p.close();
 });
+// The camera glides for as long as the machine needs, and a popup closes while it does.
+const still = (p) => p.evaluate(async () => { for (let was = '', n = 0; n < 5;) { await new Promise(requestAnimationFrame); const now = ubacus.engine.labels(1).join(); n = now === was ? n + 1 : 0; was = now; } });
 const zermatt = () => open(`lat=46.0207&lon=7.7491&name=Zermatt&tz=Europe/Zurich&time=${Date.UTC(2026, 8, 16, 7, 10)}`);
 await test('shadows', 'shadows on screen agree with the measured times', async () => {
   const p = await zermatt();
@@ -84,10 +94,125 @@ await test('map', 'sunlight map, tabs and screenshots', async () => {
   const [map, pin] = await p.evaluate(() => [ubacus.engine.heat_at(46.0207, 7.7491), ubacus.yearOf(0).reduce((s, d) => s + d.lit, 0) / 365 / 36e5]);
   assert.ok(Math.abs(map - pin) < 0.4, `map ${map}, pin ${pin}`);
   await p.screenshot({ path: `${out}/sunmap.png` });
-  await p.click('#b-heat');
+  // The sunniest spots, from the keyboard.
+  const spots = () => p.evaluate(() => { const a = ubacus.engine.sunniest(+document.getElementById('best-slope').value, +document.getElementById('best-dist').value); return Array.from({ length: a.length / 6 }, (_, i) => ({ lat: a[i * 6], lon: a[i * 6 + 1], h: a[i * 6 + 2], map: ubacus.engine.heat_at(a[i * 6], a[i * 6 + 1]), d: a[i * 6 + 4] })); });
+  await p.focus('#b-best'); await p.keyboard.press('Enter');
+  const near = await spots(), ms = await p.evaluate(() => { const t = performance.now(); ubacus.engine.sunniest(20, 5000); return performance.now() - t; });
+  console.log(`    ${ms.toFixed(0)} ms to pick spots`);
+  const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat / 57.3)) * 111.2;
+  assert.equal(near.length, 5);
+  assert.equal(await p.locator('#best li').count(), 5);
+  near.forEach((s, i) => { assert.equal(s.h, s.map); assert.ok(s.h > map && s.d <= 5000 && Math.abs(km(s, { lat: 46.0207, lon: 7.7491 }) * 1000 - s.d) < 50); for (const o of near.slice(0, i)) assert.ok(km(s, o) > 1.2 && o.h > s.h - 0.1); });
+  await p.selectOption('#best-dist', '1000');
+  const close = await spots();
+  assert.ok(close.length && close.every((s) => s.d <= 1000));
+  assert.equal(await p.locator('#best li').count(), close.length);
+  await p.selectOption('#best-dist', '5000');
+  await p.focus('#best li button'); await p.keyboard.press('Enter');
+  assert.equal(await p.getAttribute('#best li button', 'aria-expanded'), 'true');
+  await p.screenshot({ path: `${out}/sunniest.png` });
+  await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter');
+  await p.waitForFunction(() => ubacus.engine.year_ready(1), null, { timeout: 60000 });
+  const [made, lit] = await p.evaluate(() => [ubacus.state.pins[1], ubacus.yearOf(1).reduce((s, d) => s + d.lit, 0) / 365 / 36e5]);
+  assert.deepEqual([made.lat, made.lon], [near[0].lat, near[0].lon]);
+  assert.ok(lit > pin + 1, `spot ${near[0].h}, measured ${lit}`);
+  assert.equal(await p.locator('#best li').count(), 5, 'comparing keeps the list');
+  // Another period means another map, and another list.
+  const gone = () => p.evaluate(() => document.getElementById('best').hidden && !document.getElementById('best').children.length && !document.getElementById('best-say').textContent);
+  await p.evaluate(() => { document.querySelector('[data-k=dec]').click(); window.shut = document.getElementById('b-best').disabled; });
+  assert.ok(await p.evaluate(() => shut) && await gone());
+  await p.waitForSelector('#b-best:enabled');
+  await p.setViewportSize({ width: 375, height: 667 });
+  await p.click('#grip'); // a phone starts with the panel down
+  await p.click('#b-best');
+  const dec = await spots();
+  assert.ok(dec.length && dec[0].h < near[0].h && dec.every((s) => s.h === s.map));
+  await p.click('#best li button');
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: `${out}/sunniest-375.png` });
+  assert.ok(await p.evaluate(() => { const r = document.getElementById('legend').getBoundingClientRect(), f = document.getElementById('find').getBoundingClientRect(); return r.left >= 0 && r.right <= 375 && r.top >= f.bottom && document.getElementById('legend').scrollWidth <= r.width; }));
+  // The way to switch the map off stays in reach, and the list folds away.
+  assert.ok(await p.evaluate(() => { const r = document.getElementById('b-heat').getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('#b-heat'); }));
+  await p.click('#b-best'); assert.ok(await gone()); await p.click('#b-best');
+  await p.click('#best li button'); await p.click('#best li .row button');
+  assert.ok(await gone(), 'moving pin A clears the list');
+  assert.deepEqual(await p.evaluate(() => [ubacus.state.pins[0].lat, ubacus.state.pins.length, document.activeElement.id]), [dec[0].lat, 2, 'b-best']);
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.click('#b-best'); await p.click('#b-heat');
+  assert.ok(await gone());
   for (const t of ['pv', 'cmp', 'day']) await p.click(`#t-${t}`);
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${out}/day.png` });
+  await p.close();
+});
+await test('pins', 'every tab, the height and the exports follow the chosen pin', async () => {
+  const p = await zermatt();
+  const txt = (id) => p.textContent(`#${id}`), measured = (n) => p.waitForFunction((n) => ubacus.state.pins.length === n && ubacus.state.pins.every((_, i) => ubacus.engine.year_ready(i)), n, { timeout: 60000 });
+  // What the page shows, beside what the engine says about pin i. Tabs draw on the next frame.
+  const shown = async (i) => {
+    const o = {};
+    for (const [t, ids] of [['day', ['p-pin', 'p-name', 'p-sub', 'd-lit2']], ['year', ['y-avg', 'y-say']], ['pv', ['s-avg', 's-say']]]) { await p.click(`#t-${t}`); await p.waitForTimeout(300); for (const id of ids) o[id] = await txt(id); }
+    o.eye = +await p.inputValue('#o-eye');
+    const want = await p.evaluate(async (i) => { const T = await import('./js/time.js'), W = await import('./js/time-control.js'), y = ubacus.yearOf(i), k = W.pv(i).month, q = ubacus.state.pins[i]; return { lit: T.dur(ubacus.dayInfo(i, ubacus.state.time).lit), avg: T.dur(y.reduce((s, d) => s + d.lit, 0) / y.length), kwh: (k.reduce((s, v) => s + v, 0) / 12).toFixed(1), eye: q.eye, lat: Math.abs(q.lat).toFixed(4), name: q.name || 'Selected place' }; }, i);
+    assert.equal(o['d-lit2'], want.lit); assert.equal(o['y-avg'], want.avg); assert.equal(o['s-avg'], want.kwh); assert.equal(o.eye, want.eye); assert.equal(o['p-name'], want.name);
+    assert.ok(o['p-sub'].startsWith(want.lat) && o['p-sub'].endsWith(' m'), o['p-sub']);
+    return o;
+  };
+  const csv = async (i) => {
+    const [d] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => document.getElementById('x-csv').click())]);
+    const lit = fs.readFileSync(await d.path(), 'utf8').split('\n').slice(1).map((r) => r.split(',')[8]);
+    assert.deepEqual(lit, await p.evaluate((i) => ubacus.yearOf(i).map((d) => (d.lit / 36e5).toFixed(2)), i));
+    return d.suggestedFilename();
+  };
+  const active = () => p.evaluate(() => ubacus.state.active);
+  const height = async (v) => { await p.evaluate((v) => { const e = document.getElementById('o-eye'); e.value = v; e.onchange({ target: e }); }, v); await measured(2); };
+  const alone = await shown(0);
+  assert.equal(await p.isVisible('#p-pin'), false);
+  assert.equal(await csv(0), 'ubacus-year.csv');
+  await p.click('#t-cmp'); await p.click('#b-add'); await p.mouse.click(1100, 330);
+  await measured(2);
+  assert.equal(await active(), 0);
+  // Choosing keeps every skyline and year: nothing is measured again.
+  await p.click('.pin:nth-child(2) .tag');
+  assert.ok(await p.evaluate(() => [0, 1].every((i) => ubacus.engine.pin_ready(i) && ubacus.engine.year_ready(i))));
+  assert.equal(await active(), 1);
+  await height(40);
+  const b = await shown(1);
+  assert.deepEqual([b['p-pin'], b.eye], ['B', 40]);
+  assert.notEqual(b['y-say'], alone['y-say']); assert.notEqual(b['s-say'], alone['s-say']);
+  assert.equal(await csv(1), 'ubacus-year-B.csv');
+  await p.click('#t-cmp');
+  await p.screenshot({ path: `${out}/pins.png` });
+  // Back by clicking the marker, then the whole of A must be as it was.
+  await still(p);
+  const at = await p.evaluate(() => { const a = ubacus.engine.labels(innerWidth / innerHeight); return [a[2] * innerWidth, a[3] * innerHeight]; });
+  await p.mouse.click(...at);
+  assert.equal(await active(), 0);
+  assert.deepEqual(await shown(0), { ...alone, 'p-pin': 'A' });
+  assert.equal(await csv(0), 'ubacus-year-A.csv');
+  // Renaming and removing leave the right pin chosen.
+  await p.click('#t-cmp'); await p.click('.pin:nth-child(2) dl');
+  await p.fill('.pin:nth-child(2) input', 'Far bank'); await p.press('.pin:nth-child(2) input', 'Enter');
+  assert.equal(await txt('p-name'), 'Far bank');
+  // So does loading the land again. Moving moves the chosen pin only.
+  await p.evaluate(() => { const z = document.getElementById('o-zoom'); z.onchange({ target: z }); });
+  assert.equal(await p.evaluate(() => ubacus.engine.year_ready(0)), false, 'years from the old terrain are not offered while the new one loads');
+  await measured(2);
+  assert.equal(await active(), 1);
+  const was = await p.evaluate(() => ubacus.state.pins.map((q) => ({ ...q })));
+  await still(p);
+  await p.mouse.click(1000, 600); await p.click('#spot [data-do=move]');
+  const now = await p.evaluate(() => ubacus.state.pins);
+  assert.deepEqual([await active(), now[0], now[1].eye], [1, was[0], 40]);
+  assert.notEqual(now[1].lat, was[1].lat);
+  await measured(2);
+  const moved = await shown(1);
+  await p.click('#t-cmp');
+  await p.click('.pin:nth-child(1) .rm');
+  await measured(1);
+  const left = await shown(0);
+  assert.deepEqual([await active(), left['p-name'], left.eye, left['d-lit2'], left['y-say']], [0, 'Selected place', 40, moved['d-lit2'], moved['y-say']]);
+  assert.equal(await p.isVisible('#p-pin'), false);
   await p.close();
 });
 for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-png', 'PNG', 1]]], ['pdf', [['#x-pdf', '%PDF', 0]]], ['video', [['#x-mp4', 'ftyp', 4]]]]) await test(group, `exports: ${group}`, async () => {
@@ -230,6 +355,14 @@ await test('link', 'a link brings back the view', async () => {
   near(await view(p), { ...v, active: 1, names: true, boxes: [true, ...v.boxes.slice(1)] }, 'standing');
   await p.waitForTimeout(500);
   assert.match(query(p), /&pin=B&.*names=1/);
+  await p.close();
+
+  // A chosen pin alone puts the usual camera over that pin, and says no more than that.
+  p = await open(`${two}&pin=B`, wide);
+  await p.waitForTimeout(600);
+  assert.equal(keys(p), 'lat,lon,time,layer,zoom,tz,pins,pin');
+  v = await view(p);
+  assert.ok(v.active === 1 && Math.abs(v.cam[3] - 59.885) < 1e-5 && await p.textContent('#p-name') === 'B');
   await p.close();
 
   // Nonsense is dropped or held to what the controls allow.

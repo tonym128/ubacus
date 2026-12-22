@@ -1,9 +1,9 @@
 // The link in the address bar.
 import * as T from './time.js';
 import { LAYERS } from './tiles.js';
-import { $, R, S, TAGS } from './state.js';
+import { $, R, S, TAGS, pin } from './state.js';
 import { HEATS, setHeat } from './sunmap.js';
-import { home, pushPins } from './place.js';
+import { home } from './place.js';
 import { showTab } from './panel.js';
 import { toast } from './ui.js';
 
@@ -29,14 +29,15 @@ export function readUrl() {
   if (Object.hasOwn(LAYERS, q.get('layer'))) S.layer = q.get('layer');
   if (n('zoom') >= 12 && n('zoom') <= 15) S.zoom = Math.round(n('zoom'));
   S.names = q.get('names') === '1';
-  const view = { tab: ['year', 'cmp', 'pv'].find((k) => k === q.get('tab')), sun: Object.keys(HEATS).find((k) => k === q.get('sun')), cam: list('cam', 3), look: list('look', 2), pin: S.pins[TAGS.indexOf(q.get('pin') || '-')], over: {} };
+  const i = TAGS.indexOf(q.get('pin') || '-');
+  if (S.pins[i]) S.active = i;
+  const view = { tab: ['year', 'cmp', 'pv'].find((k) => k === q.get('tab')), sun: Object.keys(HEATS).find((k) => k === q.get('sun')), cam: list('cam', 3), look: list('look', 2), over: {} };
   for (const [k, on] of Object.entries(OVER)) view.over[k] = ['0', '1'].includes(q.get(k)) ? q.get(k) === '1' : !!on;
   return { time: timed, tz: !S.tzAuto, view };
 }
-// Straight after the first goTo, which puts the camera in its usual place and drops pins that are off the map.
+// Straight after the first goTo, which puts the camera in its usual place.
 export function showView(v) {
-  const e = R.engine, i = S.pins.indexOf(v.pin);
-  if (i > 0) { S.active = i; pushPins(); }
+  const e = R.engine;
   $('o-names').checked = S.names;
   for (const [k, on] of Object.entries(v.over)) { const b = $(`o-${k}`); b.checked = on; b.onchange({ target: b }); }
   if (v.tab) showTab(v.tab);
@@ -60,9 +61,9 @@ function putUrl() {
   if (S.heat) q.set('sun', S.heat);
   if (S.names) q.set('names', 1);
   for (const [k, on] of Object.entries(OVER)) if ($(`o-${k}`).checked !== !!on) q.set(k, 1 - on);
-  // Degrees and metres, then the point looked at unless that is the pin.
+  // Degrees and metres, then the point looked at unless that is the chosen pin.
   const c = R.engine.camera(), cam = (yaw, pitch, dist) => [+turn(yaw * DEG).toFixed(1), +(pitch * DEG).toFixed(1), Math.round(dist)].join('_');
-  const at = Math.abs(c[3] - p.lat) < 1e-5 && Math.abs(c[4] - p.lon) < 1e-5 ? '' : `_${c[3].toFixed(5)}_${c[4].toFixed(5)}`, now = cam(c[0], c[1], c[2]) + at;
+  const on = pin(), at = Math.abs(c[3] - on.lat) < 1e-5 && Math.abs(c[4] - on.lon) < 1e-5 ? '' : `_${c[3].toFixed(5)}_${c[4].toFixed(5)}`, now = cam(c[0], c[1], c[2]) + at;
   if (now !== cam(...home(p.lat))) q.set('cam', now);
   if (c[6]) q.set('look', [c[7], c[8], c[9]].map((a, i) => +(i ? a * DEG : turn(a * DEG)).toFixed(1)).join('_'));
   history.replaceState(null, '', `?${q}`);

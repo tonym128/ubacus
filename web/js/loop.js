@@ -4,6 +4,7 @@ import { $, R, S, TAGS } from './state.js';
 import { tick } from './time-control.js';
 import { drawSky, refresh, renderYear } from './panel.js';
 import { heatScale } from './sunmap.js';
+import { clearBest } from './sunniest.js';
 import { advance } from './playback.js';
 import { writeUrl } from './url.js';
 
@@ -18,11 +19,17 @@ function labels() {
     const [k, j, x, y] = a.subarray(i * 4, i * 4 + 4);
     const s = k === 0 ? (S.pins.length > 1 ? (S.pins[j].name || TAGS[j]) : '') : k === 1 ? `${String(S.day && T.parts(S.day[0] + j * 36e5, S.tz).h).padStart(2, '0')}` : 'NESW'[j];
     if (b.textContent !== s) b.textContent = s;
-    b.className = `k${k}`;
+    b.className = `k${k}`; b.pin = j;
     b.hidden = false;
     b.style.transform = `translate(${x * innerWidth}px,${y * innerHeight}px) translate(-50%,${k === 2 ? '-50%' : '-155%'})`;
   }
 }
+// The pin whose marker or label is at this point of the screen, passing over the one already shown.
+export const pinAt = (x, y) => pool2.find((b) => {
+  if (b.hidden || b.className !== 'k0' || b.pin === S.active) return false;
+  const r = b.getBoundingClientRect();
+  return Math.abs(x - (r.left + r.right) / 2) < Math.max(14, r.width / 2) && y > r.top && y < r.bottom + 25; // the marker sits just under its label
+})?.pin;
 export function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - R.last) / 1000, 0.25);
@@ -35,7 +42,7 @@ export function frame(now) {
   if (f & 16) moving = true; else if (moving) { moving = false; writeUrl(); }
   if (f & 2) refresh();
   if (f & 4) refresh();
-  if (f & 8) { S.heatMax = Math.max(1, Math.ceil(R.engine.heat_top() * 2) / 2); R.engine.set_option('heat_max', S.heatMax); heatScale(); }
+  if (f & 8) { S.heatMax = Math.max(1, Math.ceil(R.engine.heat_top() * 2) / 2); R.engine.set_option('heat_max', S.heatMax); heatScale(); clearBest(true); }
   if (f & 1) {
     labels();
     $('needle').style.transform = `rotate(${-R.engine.camera()[5]}rad)`;

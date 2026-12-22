@@ -1,4 +1,4 @@
-// Climate from Open-Meteo: three full years of hourly radiation, averaged by month and hour.
+// From Open-Meteo. Climate: three full years of hourly radiation, averaged by month and hour. Forecast: hours of sunshine for the next few days.
 const KEY = 'ubacus-climate-v1';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 function save(k, v) {
@@ -6,20 +6,43 @@ function save(k, v) {
     const all = read();
     all[k] = v;
     const ks = Object.keys(all);
-    for (const old of ks.slice(0, Math.max(0, ks.length - 30))) delete all[old];
+    for (const old of ks.slice(0, Math.max(0, ks.length - 45))) delete all[old];
     localStorage.setItem(KEY, JSON.stringify(all));
   } catch { /* private mode */ }
 }
 const cell = (lat, lon) => `${lat.toFixed(1)},${lon.toFixed(1)}`;
 
-export async function timezone(lat, lon, signal) {
+// sun[i] is the seconds of sunshine in the hour that ends at start + i hours. The reply also names the time zone.
+export async function forecast(lat, lon, signal) {
+  const k = `fc:${cell(lat, lon)}`, c = read()[k];
+  if (c && Math.abs(Date.now() - c.at) < 36e5) return c;
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&timezone=auto&timeformat=unixtime&forecast_days=4&hourly=sunshine_duration`, { signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = await r.json(), f = { at: Date.now(), tz: j.timezone, start: j.hourly.time[0] * 1000, sun: j.hourly.sunshine_duration.map((v) => (v === null ? v : Math.round(v))) };
+  save(k, f);
+  return f;
+}
+// The zone never changes, so a stored one answers at once and works offline; otherwise it comes with the forecast.
+export async function timezone(lat, lon, coming) {
   const k = `tz:${cell(lat, lon)}`, c = read()[k];
   if (c) return c;
-  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&timezone=auto&current=cloud_cover`, { signal });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const tz = (await r.json()).timezone;
+  const { tz } = await coming;
   save(k, tz);
   return tz;
+}
+// Milliseconds of direct sun the forecast leaves in day `d`, or null if it does not cover every window.
+// Sunshine is compared with the daylight in its hour, so the hours of sunrise and sunset do not pass for cloudy ones.
+export function sunny(d, f) {
+  if (!f || !d.windows.length) return null;
+  const wraps = d.set < d.rise, up = wraps || !Number.isFinite(d.rise) ? -Infinity : d.rise, down = wraps || !Number.isFinite(d.set) ? Infinity : d.set;
+  let sum = 0;
+  for (const [a, b] of d.windows) for (let i = Math.floor((a - f.start) / 36e5) + 1; f.start + (i - 1) * 36e5 < b; i++) {
+    const e = f.start + i * 36e5, s = e - 36e5, v = f.sun[i];
+    if (!Number.isFinite(v)) return null;
+    const lit = Math.min(b, e) - Math.max(a, s), light = Math.max(lit, Math.min(down, e) - Math.max(up, s));
+    sum += lit * Math.min(1, v * 1000 / light);
+  }
+  return sum;
 }
 
 export async function climate(lat, lon, signal) {

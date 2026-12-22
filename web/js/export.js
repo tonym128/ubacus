@@ -1,6 +1,7 @@
 // Stills, video, PDF and CSV. Video frames are rendered one by one and encoded with WebCodecs,
 // so the result is exact and never depends on how fast this machine can play it back.
 import { Mp4, Pdf } from '../wasm/ubacus.js';
+import { pin, pinTag } from './state.js';
 import { clock, dateStr, dur, MONTHS } from './time.js';
 
 export function save(blob, name) {
@@ -61,7 +62,7 @@ export class Exporter {
       credit(g, w, h, this.app.credit());
       return new Promise((r) => c.toBlob(r, 'image/png'));
     });
-    save(blob, `ubacus-${state.pins[0].lat.toFixed(3)}_${state.pins[0].lon.toFixed(3)}.png`);
+    save(blob, `ubacus-${pin().lat.toFixed(3)}_${pin().lon.toFixed(3)}.png`);
   }
 
   async codec(w, h, fps) {
@@ -91,7 +92,7 @@ export class Exporter {
     enc.configure(cfg);
     await this.session(w, h, async (cam) => {
       const [c, g] = this.compose(w, h), standing = !!cam[6];
-      const day = this.app.info(state.time), year = kind === 'year' ? this.app.year(0) : null;
+      const day = this.app.info(state.time), year = kind === 'year' ? this.app.year() : null;
       const half = 36e5, a = day.always ? day.start : Math.min(day.rise, day.first || Infinity) - half, b = day.always ? day.start + 864e5 : Math.max(day.set, day.last || 0) + half;
       for (let f = 0; f < total; f++) {
         if (fail) throw fail;
@@ -143,14 +144,14 @@ export class Exporter {
     const n = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '');
     const t = (v) => (Number.isFinite(v) ? clock(v, tz) : '');
     const body = rows.map((r) => [r.iso, t(r.rise), t(r.first), n((r.first - r.rise) / 6e4, 0), t(r.set), t(r.last), n((r.set - r.last) / 6e4, 0), n(r.up / 36e5), n(r.lit / 36e5), n((r.up - r.lit) / 36e5), n(r.cloud, 0), n(r.kwh)]);
-    save(new Blob([[head, ...body].map((r) => r.join(',')).join('\n')], { type: 'text/csv' }), 'ubacus-year.csv');
+    save(new Blob([[head, ...body].map((r) => r.join(',')).join('\n')], { type: 'text/csv' }), `ubacus-year${pinTag() && `-${pinTag()}`}.csv`);
   }
 
   async pdf(rows, carpet, onProgress) {
     const { engine, canvas, state } = this.app, tz = state.tz, p = new Pdf(), [iw, ih] = [1280, 720];
     const INK = 0x1b2030, MUTE = 0x666c82, GOLD = 0xb87a10, RULE = 0xd8dae4;
     const year = dateStr(state.time, tz, { year: 'numeric' }), name = this.app.place();
-    const foot = (n) => { p.text(105, 288, `Ubacus · ${state.pins[0].lat.toFixed(4)}, ${state.pins[0].lon.toFixed(4)} · page ${n}`, 8, false, MUTE, 1); };
+    const foot = (n) => { p.text(105, 288, `Ubacus · ${pin().lat.toFixed(4)}, ${pin().lon.toFixed(4)} · page ${n}`, 8, false, MUTE, 1); };
     p.page();
     p.text(15, 22, `Sunlight report, ${year}`, 22, true, INK, 0);
     p.text(15, 30, name, 12, false, MUTE, 0);
