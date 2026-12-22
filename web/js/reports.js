@@ -13,6 +13,7 @@ import { shift } from './loop.js';
 const app = {
   get engine() { return R.engine; }, canvas, state: S,
   get exporting() { return R.exporting; }, set exporting(v) { R.exporting = v; },
+  get lost() { return R.lost || canvas.getContext('webgl2').isContextLost(); }, get resets() { return R.resets; },
   info: (ms) => dayInfo(0, ms), year: (i) => yearOf(i), place: () => S.pins[0].name || coord(S.pins[0]), credit: () => ['Ubacus', LAYERS[S.layer].credit].filter(Boolean).join(' · '),
   cloud: (ms) => W.monthCloud(S.weather.data, T.parts(ms, S.tz).m - 1), yield1kw: (ms) => pv(0)?.month[T.parts(ms, S.tz).m - 1] ?? NaN,
   shift: () => shift(),

@@ -1,6 +1,6 @@
 // Drives the built site in Chromium against the live data services. Run ./build.sh first.
 // CHROME=/path/to/chromium overrides the browser. Screenshots and exports land in tests/out.
-// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video frame. Each stands alone, so they can
+// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video context frame. Each stands alone, so they can
 // run side by side, except `frame`, which times the GPU and needs the machine to itself.
 // SOFTWARE_GL=1 draws on the CPU, for machines with no graphics card.
 // FIXTURES=dir replays service responses from dir, and records any that are missing.
@@ -17,7 +17,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
 await new Promise((r) => srv.listen(0, r));
 const soft = !!process.env.SOFTWARE_GL;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
-const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video'], only = process.argv.slice(2);
+const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video', 'context'], only = process.argv.slice(2);
 for (const n of only) assert.ok(GROUPS.includes(n), `unknown group ${n}; choose from ${GROUPS.join(', ')}`);
 const store = process.env.FIXTURES && path.resolve(process.env.FIXTURES);
 if (store) fs.mkdirSync(store, { recursive: true });
@@ -101,6 +101,78 @@ for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-png', 'PNG
     assert.equal(fs.readFileSync(f).toString('latin1', at, at + sig.length), sig);
     await p.waitForTimeout(600);
   }
+  await p.close();
+});
+await test('context', 'a lost graphics context comes back as it was', async () => {
+  const p = await open(`lat=46.0207&lon=7.7491&name=Zermatt&pins=46.03,7.74,2,B&tz=Europe/Zurich&time=${Date.UTC(2026, 8, 16, 7, 10)}`);
+  const cycle = async (ms = 100) => { await p.evaluate(() => { window.gone = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context'); gone.loseContext(); }); await p.waitForTimeout(ms); };
+  const back = () => p.evaluate(() => gone.restoreContext());
+  // A small copy of the canvas: enough to tell blank, unlit or untextured land from the real thing.
+  const grab = () => p.evaluate(() => { const c = document.createElement('canvas'); c.width = 96; c.height = 60; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(document.getElementById('gl'), 0, 0, 96, 60); return Array.from(g.getImageData(0, 0, 96, 60).data); });
+  const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
+  const spread = (a) => Math.max(...a.filter((_, i) => i % 4 === 1)) - Math.min(...a.filter((_, i) => i % 4 === 1));
+  const known = () => p.evaluate(() => { const e = ubacus.engine, s = ubacus.state; return { pins: s.pins, time: s.time, layer: s.layer, heat: s.heat, camera: [...e.camera()].map((v) => +v.toFixed(6)), lit: s.pins.map((_, i) => ubacus.dayInfo(i, s.time).lit), year: ubacus.yearOf(0).map((d) => d.lit), map: e.heat_at(46.0207, 7.7491) }; });
+  const settled = async () => { let a = await grab(), b; for (let i = 0; i < 40; i++) { await p.waitForTimeout(250); b = a; a = await grab(); if (i > 3 && diff(a, b) === 0) return a; } throw new Error('the picture never settled'); };
+  const same = async (pic, was, what) => {
+    let d = 99;
+    for (let i = 0; i < 80 && d > 1; i++) { await p.waitForTimeout(250); d = diff(await grab(), pic); }
+    assert.ok(d <= 1, `${what}: picture differs by ${d}`);
+    await p.waitForFunction(() => !ubacus.state.heat || Number.isFinite(ubacus.engine.heat_at(46.0207, 7.7491)));
+    assert.deepEqual(await known(), was, what);
+    assert.equal(await p.isVisible('#toast'), false, what);
+  };
+  await p.evaluate(() => { document.getElementById('o-contours').click(); ubacus.engine.set_camera(1.1, 0.6, 9000, true); });
+  await p.click('#b-heat');
+  await p.waitForFunction(() => Number.isFinite(ubacus.engine.heat_at(46.0207, 7.7491)));
+  let pic = await settled(), was = await known();
+  assert.ok(spread(pic) > 40, 'something was drawn to begin with');
+  await cycle();
+  assert.ok(diff(await grab(), pic) > 5, 'the view is gone while the context is lost');
+  assert.match(await p.textContent('#toast'), /Restoring the view/);
+  await back();
+  await same(pic, was, 'first loss');
+  // Straight after coming back, and again.
+  await cycle(); await back(); await p.waitForTimeout(60); await cycle(); await back();
+  await same(pic, was, 'repeated loss');
+  await p.click('#b-heat'); await p.click('#b-stand');
+  pic = await settled(); was = await known();
+  assert.equal(was.camera[6], 1);
+  // Too long a wait asks for a reload, but a late return still works. Playback waits with the view.
+  await p.click('#p-day'); await cycle(50);
+  const held = await p.evaluate(() => ubacus.state.time);
+  await p.waitForFunction(() => /Reload the page/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+  assert.equal(await p.evaluate(() => ubacus.state.time), held);
+  await p.click('#p-day');
+  await back(); await p.waitForTimeout(100);
+  assert.equal(await p.isVisible('#toast'), false);
+  // The picture for this time, drawn before the loss, is the one to compare with.
+  await p.evaluate((t) => { const d = document.getElementById('r-day'), s = ubacus.state; d.value = Math.round((t - s.day[0]) / (s.day[1] - s.day[0]) * 1440); d.oninput({ target: d }); d.onchange(); }, was.time);
+  was.time = await p.evaluate(() => ubacus.state.time);
+  await same(pic, was, 'standing');
+  // Lost part way through a video: it says so and saves nothing.
+  let saved = 0;
+  p.on('download', () => { saved++; });
+  await p.click('#b-export');
+  await p.evaluate(() => document.getElementById('x-mp4').click());
+  await p.waitForFunction(() => document.querySelector('#x-prog progress').value > 0);
+  await cycle(0); await back();
+  await p.waitForFunction(() => document.getElementById('x-prog').hidden);
+  assert.match(await p.textContent('#toast'), /Video failed\. The graphics driver reset/);
+  await p.evaluate(() => document.getElementById('dlg-export').close());
+  await p.waitForTimeout(500);
+  assert.equal(saved, 0);
+  assert.equal(errors.filter((e) => /graphics driver reset/.test(e)).length, 1);
+  errors.splice(0, errors.length, ...errors.filter((e) => !/graphics driver reset/.test(e)));
+  await p.evaluate(() => { document.getElementById('toast').hidden = true; });
+  await same(pic, was, 'after the video');
+  // Lost while the terrain is still arriving.
+  await p.evaluate(() => { const z = document.getElementById('o-zoom'); z.onchange({ target: z }); });
+  await cycle(300); await back();
+  await p.waitForFunction(() => ubacus.engine.year_ready(0) && ubacus.engine.year_ready(1), null, { timeout: 60000 });
+  const now = await known();
+  assert.deepEqual([now.pins, now.lit, now.year], [was.pins, was.lit, was.year]);
+  assert.ok(spread(await settled()) > 40);
+  await p.screenshot({ path: `${out}/context.png` });
   await p.close();
 });
 if (store) console.log(`    fixtures: ${replayed} replayed, ${recorded} recorded`);

@@ -25,7 +25,7 @@ export function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - R.last) / 1000, 0.25);
   R.last = now;
-  if (R.exporting || document.hidden) return;
+  if (R.exporting || R.lost || document.hidden) return;
   if (S.play) advance(dt);
   let f;
   try { f = R.engine.frame(dt); } catch (e) { console.error(e); return; }
