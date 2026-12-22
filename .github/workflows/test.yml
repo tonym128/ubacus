@@ -15,6 +15,7 @@ jobs:
       - run: cargo test
       - run: node tests/time.mjs
       - run: node tests/golden.mjs
+      - run: node tests/tiles.mjs
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
