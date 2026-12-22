@@ -53,7 +53,7 @@ table{border-collapse:collapse;width:100%}
 .pin header input{flex:1;min-width:0;background:none;border:1px solid transparent;border-radius:5px;height:32px;padding:0 6px;font-weight:600}.pin header input:hover,.pin header input:focus{border-color:var(--line);background:#0e1320}
 .pin header button{padding:3px 9px;min-height:32px}
 .pin dl{display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0 0;gap:4px}.pin dt{color:var(--mute);font-size:13.5px}.pin dd{margin:0;font-weight:500}
-.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.fields .wide{grid-column:1/-1}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 label{font-size:14.5px;color:var(--mute)}
 .unit{display:flex;align-items:center;gap:6px;margin-top:3px}.unit input{flex:1;min-width:0}
 input[type=number],input[type=date],select{height:36px;background:#0e1320;border:1px solid var(--line);border-radius:6px;padding:0 8px;color:var(--text)}

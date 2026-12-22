@@ -141,14 +141,14 @@ function renderSolar() {
   text('s-say', `Terrain costs ${Math.round((1 - a / o) * 100)}% of what open ground would give. ${y === best ? 'Best fixed angle' : 'Your angle'}: ${Math.round(y.tilt)}° tilt${y.tilt > 2 ? `, facing ${compass(y.az)} (${Math.round(y.az)}°)` : ''}.`);
   S.pv = { got: y.month, lost };
   $('c-pv').hit = Ch.months($('c-pv'), { ...S.pv, unit: 'kWh a day per kW', height: 150 });
-  const use = num('s-use'), off = num('s-off'), psh = num('s-psh'), per = psh > 0 ? psh * 0.8 : y.month[w], full = T.MONTHS[w];
+  const use = num('s-use'), off = num('s-off'), per = y.month[w];
   const body = $('s-tiers');
   if (!(use > 0) || !(off > 0 && off <= 100)) { body.innerHTML = '<tr><td colspan="3">Enter your daily use and a share between 1 and 100%.</td></tr>'; return; }
   const need = use * off / 100;
-  text('s-h', psh > 0 ? `A system for ${psh} peak sun hours` : `A system for ${new Date(Date.UTC(2000, w, 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' })}, the leanest month`);
+  text('s-h', `A system for ${new Date(Date.UTC(2000, w, 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' })}, the leanest month`);
   // Original Peakylight margins: 1.25, 1.5 and 2 times the load, with 2, 2.5 and 3.5 days stored.
   body.innerHTML = [['Lean', 'Covers average weather', 1.25, 2], ['Balanced', 'Rides out a dull spell', 1.5, 2.5], ['Resilient', 'Copes with a bad week', 2, 3.5]].map(([n, s, m, d]) => `<tr><th scope="row">${n}<small>${s}</small></th><td>${per > 0.05 ? `${(need * m / per).toFixed(1)} kW` : 'Not practical'}</td><td>${(need * d).toFixed(0)} kWh<small>${d} days</small></td></tr>`).join('');
-  text('s-note', `Sized to supply ${need.toFixed(1)} kWh a day from ${per.toFixed(2)} kWh per kW${psh > 0 ? '' : ` in ${full}`}. ${S.weather.measured ? `Radiation from ERA5, ${S.weather.years}.` : S.weather.failed ? 'The weather service could not be reached, so this uses typical cloud for the latitude.' : 'Using typical cloud for the latitude until climate data arrives.'}`);
+  text('s-note', `Sized to supply ${need.toFixed(1)} kWh a day from ${per.toFixed(2)} kWh per kW in ${T.MONTHS[w]}. ${S.weather.measured ? `Radiation from ERA5, ${S.weather.years}.` : S.weather.failed ? 'The weather service could not be reached, so this uses typical cloud for the latitude.' : 'Using typical cloud for the latitude until climate data arrives.'}`);
 }
 export function showTab(t) {
   S.tab = t;

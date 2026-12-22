@@ -111,7 +111,7 @@ export function wire() {
   $('panel').querySelector('.place').onclick = () => { if (innerWidth <= 820) panel($('panel').classList.contains('down')); };
   if (innerWidth <= 820) panel(false);
   $('b-add').onclick = () => placing('add');
-  for (const id of ['s-use', 's-off', 's-tilt', 's-az', 's-psh']) $(id).oninput = refresh;
+  for (const id of ['s-use', 's-off', 's-tilt', 's-az']) $(id).oninput = refresh;
   $('b-report').onclick = openReport;
   $('r-table').onclick = (e) => { const t = e.target.dataset?.t; if (t) { setTime(+t); $('dlg-report').close(); } };
 

@@ -647,7 +647,6 @@ impl Engine {
     }
     /// Skyline angle in degrees then ridge distance in metres, per quarter degree of azimuth.
     pub fn skyline(&self, i: usize) -> Vec<f32> { let s = &self.pins[i].sky; s.ang.iter().map(|a| a.to_degrees()).chain(s.dist.iter().copied()).collect() }
-    pub fn sky_view(&self, i: usize) -> f64 { self.pins[i].sky.sky_view() }
     /// [azimuth, apparent altitude] pairs in degrees between two instants.
     pub fn sun_path(&self, start: f64, end: f64, n: u32) -> Vec<f64> {
         let (la, lo) = self.pins.get(self.active).map_or((self.dem.lat, self.dem.lon), |p| (p.lat, p.lon));
