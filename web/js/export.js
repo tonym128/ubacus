@@ -173,7 +173,7 @@ export class Exporter {
       [['Direct sun', 0xf7be54], ['Sun up, blocked by terrain', 0x74709e], ['Twilight', 0x343a62], ['Night', 0x0d1120]].forEach(([s, c], i) => { p.rect(22 + i * 46, 273, 4, 3, c); p.text(28 + i * 46, 275.6, s, 8.5, false, INK, 0); });
     }
     foot(1);
-    await this.session(iw, ih, async () => {
+    const whole = await this.session(iw, ih, async () => {
       const shot = async (t) => {
         engine.snapshot(0, 0, iw, ih, t);
         const b = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
@@ -194,9 +194,11 @@ export class Exporter {
           if (Number.isFinite(t)) p.jpeg(await shot(t), iw, ih, 21, y + 2.5, 168, 94.5);
         }
         foot(i + 2);
-        if (onProgress((i + 1) / rows.list.length) === false) return;
+        if (onProgress((i + 1) / rows.list.length) === false) return false;
       }
+      return true;
     });
+    if (!whole) { p.free(); return null; }
     const bytes = p.finish();
     p.free();
     save(new Blob([bytes], { type: 'application/pdf' }), `ubacus-report-${year}.pdf`);
