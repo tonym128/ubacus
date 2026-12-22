@@ -220,7 +220,7 @@ impl Engine {
     pub fn camera(&self) -> Vec<f64> {
         let g = self.cam.goal;
         let (la, lo) = self.dem.unworld(g.x, g.z);
-        vec![g.yaw, g.pitch, g.dist, la, lo, self.cam.heading(), self.cam.standing as u8 as f64, self.cam.look[0], self.cam.look[1]]
+        vec![g.yaw, g.pitch, g.dist, la, lo, self.cam.heading(), self.cam.standing as u8 as f64, self.cam.look[0], self.cam.look[1], self.cam.look[2]]
     }
     /// NaN leaves a component as it is.
     pub fn set_camera(&mut self, yaw: f64, pitch: f64, dist: f64, snap: bool) {
@@ -244,6 +244,10 @@ impl Engine {
             if snap { self.cam.snap(&self.dem) }
             self.wake();
         }
+    }
+    pub fn look_at(&mut self, lat: f64, lon: f64) {
+        (self.cam.goal.x, self.cam.goal.z) = self.dem.world(lat, lon);
+        self.wake();
     }
     pub fn stand(&mut self, on: bool) {
         self.cam.standing = on;

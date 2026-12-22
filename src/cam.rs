@@ -48,14 +48,7 @@ impl Camera {
         Camera { goal: o, cur: o, ty: 0.0, look: [0.0, 0.1, 1.2], cur_look: [0.0, 0.1, 1.2], standing: false, blend: 0.0,
             limit: 30_000.0, eye: [0.0; 3], fwd: [0.0, 0.0, -1.0], fov: 0.8, near: 5.0, shift: [0.0; 2] }
     }
-    pub fn snap(&mut self, dem: &Dem) {
-        self.cur = self.goal;
-        self.cur_look = self.look;
-        self.blend = self.standing as u8 as f64;
-        self.ty = surf(dem, self.cur.x, self.cur.z);
-    }
-    /// Advance by `dt` seconds. Returns true while anything is still moving.
-    pub fn update(&mut self, dt: f64, dem: &Dem, pin: [f64; 3]) -> bool {
+    fn bound(&mut self) {
         let g = &mut self.goal;
         g.pitch = g.pitch.clamp(0.04, 1.5533);
         g.dist = g.dist.clamp(150.0, self.limit * 2.4);
@@ -63,6 +56,17 @@ impl Camera {
         g.z = g.z.clamp(-self.limit, self.limit);
         self.look[1] = self.look[1].clamp(-0.9, 1.45);
         self.look[2] = self.look[2].clamp(0.25, 1.75);
+    }
+    pub fn snap(&mut self, dem: &Dem) {
+        self.bound();
+        self.cur = self.goal;
+        self.cur_look = self.look;
+        self.blend = self.standing as u8 as f64;
+        self.ty = surf(dem, self.cur.x, self.cur.z);
+    }
+    /// Advance by `dt` seconds. Returns true while anything is still moving.
+    pub fn update(&mut self, dt: f64, dem: &Dem, pin: [f64; 3]) -> bool {
+        self.bound();
         let g = self.goal;
         let k = 1.0 - (-dt * 13.0).exp();
         let mut moved = 0.0f64;

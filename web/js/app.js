@@ -4,7 +4,7 @@ import { Pool } from './tiles.js';
 import * as W from './weather.js';
 import { R, S, canvas, text } from './state.js';
 import { exporter } from './reports.js';
-import { readUrl } from './url.js';
+import { readUrl, showView } from './url.js';
 import { applyZone, goTo } from './place.js';
 import { dayInfo, setTime, yearOf } from './time-control.js';
 import { frame, resize } from './loop.js';
@@ -36,6 +36,7 @@ import { wire } from './input.js';
   goTo(S.pins[0].lat, S.pins[0].lon, { keep: true, name: S.pins[0].name });
   setTime(t);
   if (S.opening) { const h = S.tz; applyZone(h, true); S.opening = true; }
+  showView(had.view);
   requestAnimationFrame((n) => { R.last = n; frame(n); });
   if ('serviceWorker' in navigator && location.hostname !== 'localhost' && !R.exporting) navigator.serviceWorker.register('sw.js').catch(() => {});
   window.ubacus = { engine: R.engine, state: S, exporter, yearOf, dayInfo };

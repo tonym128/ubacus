@@ -116,4 +116,7 @@ dialog header{display:flex;justify-content:space-between;align-items:center;marg
   .cards{grid-template-columns:1fr}
 }
 @media (max-height:640px) and (min-width:821px){#tools :is(button,a) span{display:none}#tools :is(button,a){width:46px;padding:8px}.pop,#legend,#credit{right:74px}}
+/* Short phones: keep the tools clear of the sun map legend, then of the clock. */
+@media (max-width:820px) and (max-height:780px){#legend{right:86px}}
+@media (max-width:820px) and (max-height:660px){#tools :is(button,a) span{display:none}#tools :is(button,a){width:46px;min-height:0;padding:7px 2px 6px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

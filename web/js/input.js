@@ -5,7 +5,7 @@ import * as Ch from './charts.js';
 import { FlatMap } from './map2d.js';
 import { $, R, S, TAGS, canvas, coord } from './state.js';
 import { exporter, makeCsv, makePdf, openReport, runExport } from './reports.js';
-import { writeUrl } from './url.js';
+import { share, writeUrl } from './url.js';
 import { compass, placing, progress, tip, toast } from './ui.js';
 import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged } from './place.js';
 import { setDay, setTime, shiftDay, yearOf } from './time-control.js';
@@ -117,6 +117,7 @@ export function wire() {
   $('heat-kind').replaceChildren(...Object.entries(HEATS).map(([k, s]) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = s; b.onclick = () => setHeat(k); return b; }));
   $('b-stand').onclick = () => { const on = $('b-stand').getAttribute('aria-pressed') !== 'true'; $('b-stand').setAttribute('aria-pressed', on); R.engine.stand(on); if (!on) R.engine.look_at_pin(false); };
   $('b-layers').onclick = () => { const p = $('pop-layers'); p.hidden = !p.hidden; $('b-layers').setAttribute('aria-expanded', !p.hidden); };
+  $('b-share').onclick = share;
   $('b-export').onclick = () => $('dlg-export').showModal();
   $('layer').replaceChildren(...Object.entries(LAYERS).map(([k, l]) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = l.name; b.onclick = () => { S.layer = k; marks(); loadImagery(); writeUrl(); }; return b; }));
   const marks = () => { for (const b of $('layer').children) b.setAttribute('aria-pressed', b.dataset.k === S.layer); $('o-names').disabled = S.layer !== 'satellite'; };
@@ -125,6 +126,7 @@ export function wire() {
   $('o-path').onchange = (e) => R.engine.set_option('path', +e.target.checked);
   $('o-contours').onchange = (e) => R.engine.set_option('contours', e.target.checked ? { 12: 100, 13: 50, 14: 20, 15: 10 }[S.zoom] : 0);
   $('o-clouds').onchange = (e) => R.engine.set_option('clouds', +e.target.checked);
+  for (const id of ['o-names', 'o-path', 'o-contours', 'o-clouds']) $(id).addEventListener('change', writeUrl);
   $('o-zoom').value = S.zoom;
   $('o-zoom').onchange = (e) => { S.zoom = +e.target.value; $('o-contours').onchange({ target: $('o-contours') }); goTo(S.pins[0].lat, S.pins[0].lon, { keep: true }); };
   $('o-eye').value = S.pins[0].eye;

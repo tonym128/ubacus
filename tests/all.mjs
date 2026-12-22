@@ -9,6 +9,6 @@ const run = (g) => new Promise((ok) => {
   p.stdout.on('data', (d) => { s += d; }); p.stderr.on('data', (d) => { s += d; });
   p.on('close', (code) => { console.log(`--- ${g}${code ? ' FAILED' : ''}\n${s.trimEnd()}`); ok(code === 0); });
 });
-const good = await Promise.all(['rjukan', 'shadows', 'map', 'files', 'pdf', 'video', 'context'].map(run));
+const good = await Promise.all(['rjukan', 'shadows', 'map', 'files', 'pdf', 'video', 'context', 'link'].map(run));
 good.push(await run('frame'));
 process.exit(good.every(Boolean) ? 0 : 1);

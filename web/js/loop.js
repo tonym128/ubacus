@@ -5,8 +5,10 @@ import { tick } from './time-control.js';
 import { drawSky, refresh, renderYear } from './panel.js';
 import { heatScale } from './sunmap.js';
 import { advance } from './playback.js';
+import { writeUrl } from './url.js';
 
 const pool2 = [];
+let moving = false;
 function labels() {
   const a = R.engine.labels(innerWidth / innerHeight), box = $('labels'), n = a.length / 4;
   while (pool2.length < n) { const b = document.createElement('b'); box.append(b); pool2.push(b); }
@@ -29,6 +31,8 @@ export function frame(now) {
   if (S.play) advance(dt);
   let f;
   try { f = R.engine.frame(dt); } catch (e) { console.error(e); return; }
+  // The link follows the camera once it comes to rest.
+  if (f & 16) moving = true; else if (moving) { moving = false; writeUrl(); }
   if (f & 2) refresh();
   if (f & 4) refresh();
   if (f & 8) { S.heatMax = Math.max(1, Math.ceil(R.engine.heat_top() * 2) / 2); R.engine.set_option('heat_max', S.heatMax); heatScale(); }

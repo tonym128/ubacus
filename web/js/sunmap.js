@@ -1,6 +1,7 @@
 // The sunlight map.
 import { solstices } from './time.js';
 import { $, R, S, text } from './state.js';
+import { writeUrl } from './url.js';
 
 export const HEATS = { day: 'This day', year: 'Year', jun: 'June 21', dec: 'Dec 21' };
 let heatT = 0;
@@ -21,4 +22,5 @@ export function setHeat(k) {
   $('legend').hidden = !k;
   for (const b of $('heat-kind').children) b.setAttribute('aria-pressed', b.dataset.k === k);
   if (k) startHeat(); else { R.engine.set_option('heat', 0); R.engine.stop_heat(); }
+  writeUrl();
 }

@@ -9,6 +9,8 @@ import { pvCache, setTime } from './time-control.js';
 import { refresh, renderPlace, showTab } from './panel.js';
 import { startHeat } from './sunmap.js';
 
+// Where the camera starts: turn, tilt and distance.
+export const home = (lat) => [lat < 0 ? Math.PI - 0.5 : -0.5, 0.5, { 12: 19000, 13: 11000, 14: 6500, 15: 3800 }[S.zoom] * (innerWidth < 820 ? 1.35 : 1)];
 export async function goTo(lat, lon, { name = '', keep = false, snap = true } = {}) {
   const my = ++R.gen;
   R.net?.abort();
@@ -26,7 +28,8 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   if (S.heat) R.engine.set_option('heat', 0);
   const cam = R.engine.camera();
   R.engine.look_at_pin(snap);
-  R.engine.set_camera(snap ? (lat < 0 ? Math.PI - 0.5 : -0.5) : NaN, snap ? 0.5 : cam[1], { 12: 19000, 13: 11000, 14: 6500, 15: 3800 }[S.zoom] * (innerWidth < 820 ? 1.35 : 1), snap);
+  const [yaw, pitch, dist] = home(lat);
+  R.engine.set_camera(snap ? yaw : NaN, snap ? pitch : cam[1], dist, snap);
   loadImagery();
   renderPlace();
   writeUrl();
@@ -47,7 +50,7 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   }));
   const l2 = level(2), l1 = level(1), l0 = level(0);
   await l2; if (my !== R.gen) return; R.engine.fill_below(1);
-  await l1; if (my !== R.gen) return; R.engine.fill_below(0); if (snap) R.engine.look_at_pin(false);
+  await l1; if (my !== R.gen) return; R.engine.fill_below(0);
   await l0; if (my !== R.gen) return;
   R.engine.fill_below(1); R.engine.fill_below(0);
   while (R.engine.filling()) { await new Promise(requestAnimationFrame); if (my !== R.gen) return; }
@@ -108,7 +111,7 @@ export function loadImagery() {
   });
   text('credit', L.credit);
 }
-function pushPins() { R.engine.set_pins(Float64Array.from(S.pins.flatMap((p) => [p.lat, p.lon, p.eye])), S.active); }
+export function pushPins() { R.engine.set_pins(Float64Array.from(S.pins.flatMap((p) => [p.lat, p.lon, p.eye])), S.active); }
 function resetResults() { R.day = null; R.dayKey = ''; R.sky = null; R.years = []; R.carpetImg = null; pvCache.clear(); }
 // Move or add a pin; only reload terrain when the spot is off the edge of what we have.
 export function movePin(lat, lon, name = '') {

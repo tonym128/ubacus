@@ -143,4 +143,5 @@ export function showTab(t) {
   S.tab = t;
   for (const k of ['day', 'year', 'cmp', 'pv']) { const on = k === t; $(`t-${k}`).setAttribute('aria-selected', on); $(`t-${k}`).tabIndex = on ? 0 : -1; $(`v-${k}`).hidden = !on; }
   refresh();
+  writeUrl();
 }

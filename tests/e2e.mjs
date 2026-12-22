@@ -1,6 +1,6 @@
 // Drives the built site in Chromium against the live data services. Run ./build.sh first.
 // CHROME=/path/to/chromium overrides the browser. Screenshots and exports land in tests/out.
-// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video context frame. Each stands alone, so they can
+// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video context link frame. Each stands alone, so they can
 // run side by side, except `frame`, which times the GPU and needs the machine to itself.
 // SOFTWARE_GL=1 draws on the CPU, for machines with no graphics card.
 // FIXTURES=dir replays service responses from dir, and records any that are missing.
@@ -17,7 +17,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
 await new Promise((r) => srv.listen(0, r));
 const soft = !!process.env.SOFTWARE_GL;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
-const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video', 'context'], only = process.argv.slice(2);
+const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video', 'context', 'link'], only = process.argv.slice(2);
 for (const n of only) assert.ok(GROUPS.includes(n), `unknown group ${n}; choose from ${GROUPS.join(', ')}`);
 const store = process.env.FIXTURES && path.resolve(process.env.FIXTURES);
 if (store) fs.mkdirSync(store, { recursive: true });
@@ -173,6 +173,93 @@ await test('context', 'a lost graphics context comes back as it was', async () =
   assert.deepEqual([now.pins, now.lit, now.year], [was.pins, was.lit, was.year]);
   assert.ok(spread(await settled()) > 40);
   await p.screenshot({ path: `${out}/context.png` });
+  await p.close();
+});
+await test('link', 'a link brings back the view', async () => {
+  const base = `lat=59.8789&lon=8.5935&layer=relief&tz=Europe/Oslo&time=${Date.UTC(2026, 5, 1, 12)}`, two = `${base}&pins=59.885,8.6,2,B`;
+  const wide = { width: 1440, height: 900 };
+  const view = (p) => p.evaluate(() => {
+    const e = ubacus.engine, s = ubacus.state, on = (id) => document.getElementById(id).getAttribute('aria-pressed') === 'true';
+    return { tab: document.querySelector('#tabs [aria-selected=true]').id, shown: ['day', 'year', 'cmp', 'pv'].filter((k) => !document.getElementById(`v-${k}`).hidden), sun: s.heat, legend: !document.getElementById('legend').hidden, stand: on('b-stand'), active: s.active, names: s.names,
+      boxes: ['names', 'path', 'contours', 'clouds'].map((k) => document.getElementById(`o-${k}`).checked), cam: [...e.camera()], pins: s.pins.map((o) => [o.lat, o.lon, o.eye]), time: s.time, zoom: s.zoom };
+  });
+  const near = (a, b, what) => { const { cam: x, ...r } = a, { cam: y, ...t } = b; assert.deepEqual(r, t, what); x.forEach((v, i) => assert.ok(Math.abs(i % 5 && i !== 7 ? v - y[i] : Math.sin((v - y[i]) / 2) * 2) < (i === 2 ? 1 : i === 3 || i === 4 ? 2e-5 : 2e-3), `${what}: camera ${i}, ${v} not ${y[i]}`)); };
+  const query = (p) => new URL(p.url()).search.slice(1), keys = (p) => [...new URL(p.url()).searchParams.keys()].join();
+  const share = async (p) => { await p.evaluate(() => { navigator.clipboard.writeText = async (s) => { window.copied = s; }; }); await p.click('#b-share'); assert.match(await p.textContent('#toast'), /Link copied/); return p.evaluate(() => window.copied); };
+  const HEAT = () => Number.isFinite(ubacus.engine.heat_at(59.8789, 8.5935));
+
+  // An old link: the usual view, and nothing added to the address.
+  let p = await open(two, wide);
+  await p.waitForTimeout(600);
+  assert.equal(keys(p), 'lat,lon,time,layer,zoom,tz,pins');
+  let v = await view(p);
+  assert.deepEqual([v.tab, v.sun, v.stand, v.boxes], ['t-day', null, false, [false, true, false, false]]);
+  [-0.5, 0.5, 11000, 59.8789, 8.5935].forEach((x, i) => assert.ok(Math.abs(v.cam[i] - x) < 1e-6, `usual camera ${i}`));
+  // Turning the view writes the address once, at rest, and draws nothing more.
+  await p.evaluate(() => { const r = history.replaceState.bind(history), f = ubacus.engine.frame.bind(ubacus.engine); window.wrote = 0; window.drew = 0; history.replaceState = (...a) => { wrote++; r(...a); }; ubacus.engine.frame = (dt) => { const x = f(dt); if (x & 1) drew++; return x; }; });
+  await p.mouse.move(800, 400); await p.mouse.down(); await p.mouse.move(700, 450, { steps: 12 }); await p.mouse.up();
+  await p.waitForFunction(() => location.search.includes('cam='));
+  await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => wrote), 1);
+  const drew = await p.evaluate(() => window.drew);
+  await p.waitForTimeout(700);
+  assert.deepEqual(await p.evaluate(() => [window.drew, wrote]), [drew, 1], 'idle again');
+  // Set up a view and share it at once: the link must not be the one from before.
+  await p.click('#t-pv'); await p.click('#b-heat'); await p.click('#heat-kind [data-k=dec]'); await p.click('#b-layers');
+  for (const k of ['path', 'contours', 'clouds']) await p.click(`#o-${k}`);
+  await p.click('#b-layers');
+  await p.evaluate(() => { ubacus.engine.pan(0.15, 0.1); ubacus.engine.zoom(0.7, 0.5, 0.5); });
+  let link = await share(p);
+  v = await view(p);
+  await p.close();
+  p = await open(link.split('?')[1], wide);
+  near(await view(p), v, 'exploring');
+  await p.waitForFunction(HEAT, null, { timeout: 60000 });
+  near(await view(p), v, 'after the terrain and sun map');
+  await p.waitForTimeout(500);
+  assert.equal(query(p), link.split('?')[1], 'the same link comes out again');
+  // Standing, looking somewhere, zoomed in.
+  await p.click('#b-stand');
+  await p.evaluate(() => { ubacus.engine.orbit(0.4, 0.2); ubacus.engine.zoom(0.6, 0.5, 0.5); });
+  link = await share(p);
+  await p.waitForTimeout(2500); // the walk down to the pin
+  v = await view(p);
+  assert.ok(v.stand && v.cam[6] === 1);
+  await p.close();
+  p = await open(`${link.split('?')[1]}&names=1&pin=B`, wide);
+  near(await view(p), { ...v, active: 1, names: true, boxes: [true, ...v.boxes.slice(1)] }, 'standing');
+  await p.waitForTimeout(500);
+  assert.match(query(p), /&pin=B&.*names=1/);
+  await p.close();
+
+  // Nonsense is dropped or held to what the controls allow.
+  p = await open(`lat=46.0207&lon=7.7491&name=Zermatt&layer=constructor&time=7e15&tz=No/Where&h=1e9&zoom=99&tab=__proto__&sun=toString&names=yes&path=2&contours=-1&clouds=%00&pin=D&cam=1e300_-1e300_1e300_84_-180&look=-1e300_1e300_1e300&pins=1e999,NaN,1;46.03,7.74,-9,%3Cimg src=x onerror=alert(1)%3E`, wide);
+  v = await view(p);
+  assert.deepEqual([v.tab, v.sun, v.active, v.names, v.boxes, v.zoom], ['t-day', null, 0, false, [false, true, false, false], 13]);
+  assert.equal(await p.evaluate(() => ubacus.state.layer), 'satellite');
+  assert.deepEqual(v.pins, [[46.0207, 7.7491, 300], [46.03, 7.74, 0]]);
+  assert.ok(Math.abs(v.time - Date.now()) < 864e5 * 2, 'an impossible time means today');
+  await p.waitForTimeout(700);
+  v = await view(p);
+  assert.ok(v.cam.every(Number.isFinite), String(v.cam));
+  assert.ok(v.cam[1] >= 0.04 && v.cam[2] <= 60000 && Math.abs(v.cam[3] - 46.0207) < 1 && v.cam[8] <= 1.45 && v.cam[9] <= 1.75, String(v.cam));
+  await p.close();
+  p = await open(`${base}&cam=_&look=1&cam=5&tab=&sun=&pin=`, { width: 375, height: 667 });
+  await p.waitForTimeout(600);
+  assert.equal(keys(p), 'lat,lon,time,layer,zoom,tz');
+  // On a phone the tools stay on screen and clear of the clock, and a refused clipboard still gives the link.
+  await p.click('#b-heat');
+  for (const height of [667, 560]) {
+    await p.setViewportSize({ width: 375, height });
+    const [t, c, l] = await p.evaluate(() => ['tools', 'time', 'legend'].map((k) => { const r = document.getElementById(k).getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }));
+    assert.ok(t[0] >= 0 && t[1] <= 375 && t[3] <= c[2] && (l[1] <= t[0] || l[2] >= t[3]), `${height}: tools ${t}, clock ${c}, legend ${l}`);
+  }
+  await p.screenshot({ path: `${out}/phone.png` });
+  let asked = '';
+  p.on('dialog', (d) => { asked = d.defaultValue(); d.dismiss(); });
+  await p.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('refused'); }; });
+  await p.click('#b-share');
+  assert.equal(asked, p.url());
   await p.close();
 });
 if (store) console.log(`    fixtures: ${replayed} replayed, ${recorded} recorded`);
