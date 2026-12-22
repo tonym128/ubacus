@@ -30,6 +30,14 @@ export function yearStarts(y, tz) {
 }
 // Positions of 21 June and 21 December in the result of yearStarts.
 export const solstices = (starts) => [171, 354].map((d) => d + (starts.length > 366));
+// Where the sun map looks for a custom period: [first month, last month, from hour, to hour], either pair running past the end.
+// Twelve days, each in the middle of an equal share of the period, and the hours that count on each. `step` is in minutes:
+// 36 looks a day, or one every five minutes if that is fewer, so a map takes about as long as the year's.
+export function samples(y, [m0, m1, h0, h1], tz) {
+  const n = (Date.UTC(y + (m1 < m0), m1, 1) - Date.UTC(y, m0 - 1, 1)) / 864e5, hours = (h1 - h0 + 24) % 24 || 24;
+  const spans = Array.from({ length: 12 }, (_, i) => [h0, h0 + hours].map((h) => zoned(y, m0, 1 + Math.floor((i + 0.5) * n / 12), h, 0, tz)));
+  return { spans, step: Math.max(5, Math.min(20, hours * 60 / 36)) };
+}
 export const dayOfYear = (ms, tz) => { const p = parts(ms, tz); return Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(p.y, 0, 1)) / 864e5); };
 export const valid = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 

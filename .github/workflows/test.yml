@@ -17,6 +17,7 @@ jobs:
       - run: node tests/golden.mjs
       - run: node tests/tiles.mjs
       - run: node tests/forecast.mjs
+      - run: node tests/period.mjs
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20

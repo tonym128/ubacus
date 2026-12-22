@@ -23,7 +23,7 @@ export function findBest() {
   $('best').hidden = !n;
   $('b-best').setAttribute('aria-expanded', true);
   const wide = Math.max(10, Math.round(R.engine.heat_cell() / 10) * 10);
-  text('best-say', n ? `${n === 1 ? 'One spot' : `${n} spots`}, estimated for ${wide} m squares. Check with a pin.` : 'No spot fits. Allow steeper ground or a longer distance.');
+  text('best-say', n ? `${n === 1 ? 'One spot' : `${n} spots`}, estimated for ${wide} m squares. Check with a pin.` : 'No spot fits. Allow steeper ground, a longer distance or another period.');
 }
 function row(lat, lon, h, m, d, az) {
   const li = document.createElement('li'), far = d < 100 ? 'beside pin A' : `${(d / 1000).toFixed(1)} km ${compass(az)}`;
