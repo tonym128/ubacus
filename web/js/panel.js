@@ -45,6 +45,7 @@ function renderDay(ready) {
   text('d-noon', `${T.clock(d.noon, tz)}, ${d.noonAlt.toFixed(0)}° high`);
   text('d-up', T.dur(d.up));
   text('d-gold', ready ? T.golden(d, S.day, R.engine.crossing(...S.day, 6), tz) : '–');
+  text('d-moonup', ready ? T.moonUp(R.engine.pin_moon(S.active, ...S.day), S.day, tz) : '–');
   const m = T.parts(S.time, tz).m - 1, y = pv(S.active);
   text('d-cloud', `${Math.round(W.monthCloud(S.weather.data, m))}%${S.weather.measured ? '' : ' (estimate)'}`);
   const sun = ready ? W.sunny(d, S.forecast) : null;

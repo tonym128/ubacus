@@ -636,6 +636,11 @@ impl Engine {
     pub fn year_ready(&self, i: usize) -> bool { self.analysing && self.pins.get(i).is_some_and(|p| !self.starts.is_empty() && p.year.days.len() + 1 == self.starts.len()) }
     /// See `Day::flat` for the layout.
     pub fn pin_day(&self, i: usize, start: f64, end: f64) -> Vec<f64> { self.pins[i].sky.day(start, end, None).flat() }
+    /// [1 if the moon is up at all over an open horizon, (from, to)* when it stands clear of the skyline]
+    pub fn pin_moon(&self, i: usize, start: f64, end: f64) -> Vec<f64> {
+        let (up, spans) = self.pins[i].sky.moon(start, end);
+        std::iter::once(up as u8 as f64).chain(spans.into_iter().flat_map(|w| [w.0, w.1])).collect()
+    }
     /// Ten values per day: start, rise, set, noon, noon altitude, up, lit, first, last, always.
     pub fn pin_year(&self, i: usize) -> Vec<f64> { self.pins[i].year.days.iter().flat_map(|d| { let mut v = d.flat(); v.truncate(10); v }).collect() }
     /// Day-by-time picture of the year, RGBA, midnight at the bottom.

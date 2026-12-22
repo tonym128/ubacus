@@ -131,6 +131,26 @@ impl Skyline {
         if den.abs() > 1e-12 { out.noon += (0.5 * (a - c) / den).clamp(-1.0, 1.0) * SAMPLE_MS }
         out
     }
+
+    /// Whether the moon is up at all over an open horizon between two instants, and the spans when its upper limb clears the skyline.
+    pub fn moon(&self, t0: f64, t1: f64) -> (bool, Vec<(f64, f64)>) {
+        let at = |t: f64| sun::moon(t, self.lat, self.lon);
+        let clear = |t: f64| { let m = at(t); m.limb - self.angle(m.pos.az) };
+        let n = ((t1 - t0) / SAMPLE_MS).round() as usize;
+        let (mut up, mut spans, mut from, mut tp) = (false, vec![], None, t0);
+        for i in 0..=n {
+            let t = if i == n { t1 } else { t0 + i as f64 * SAMPLE_MS };
+            up |= at(t).limb > 0.0;
+            match (clear(t) > 0.0, from) {
+                (true, None) => from = Some(if i == 0 { t0 } else { root(&clear, tp, t) }),
+                (false, Some(a)) => { spans.push((a, root(&clear, tp, t))); from = None }
+                _ => {}
+            }
+            tp = t;
+        }
+        if let Some(a) = from { spans.push((a, t1)) }
+        (up, spans)
+    }
 }
 
 fn root(f: &dyn Fn(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
@@ -262,5 +282,61 @@ mod tests {
         // 100 km away a 500 m ridge is hidden by the curve of the Earth.
         let d = dem_with(|x, _| if x > 100_000.0 { 500.0 } else { 0.0 });
         assert!(sky(&d).angle(PI / 2.0).to_degrees() < 0.05);
+    }
+    /// An open horizon all round, at sea level.
+    fn open(lat: f64, lon: f64) -> Skyline {
+        Skyline { lat, lon, ground: 0.0, eye: 0.0, ang: vec![0.0; BINS], dist: vec![0.0; BINS], done: BINS }
+    }
+    /// Moonrise and moonset as minutes of a local day; an end of the day where the moon is up at midnight.
+    fn moon_minutes(s: &Skyline, date: f64, tz: f64) -> Vec<(f64, f64)> {
+        let t0 = date - tz * 3.6e6;
+        s.moon(t0, t0 + sun::DAY_MS).1.iter().map(|w| ((w.0 - t0) / 6e4, (w.1 - t0) / 6e4)).collect()
+    }
+    const JAN1: f64 = 1_767_225_600_000.0; // 2026-01-01T00:00Z
+    const fn hm(h: u32, m: u32) -> f64 { (h * 60 + m) as f64 }
+
+    #[test]
+    fn moonrise_and_moonset_match_the_us_naval_observatory() {
+        // aa.usno.navy.mil/api/rstt/oneday: day of 2026 from 0, place, hours from UTC, spans of the moon being up.
+        let day = hm(24, 0);
+        for (d, lat, lon, tz, want) in [
+            (151.0, 51.48, 0.0, 0.0, vec![(0.0, hm(3, 47)), (hm(21, 59), day)]),       // Greenwich, 1 June
+            (258.0, 47.37, 8.54, 2.0, vec![(hm(13, 19), hm(21, 29))]),                 // Zurich, 16 September
+            (68.0, 40.71, -74.01, -4.0, vec![(hm(1, 44), hm(10, 33))]),                // New York, 10 March
+            (356.0, -33.87, 151.21, 11.0, vec![(0.0, hm(4, 7)), (hm(19, 32), day)]),   // Sydney, 23 December
+            (14.0, 59.91, 10.75, 1.0, vec![(hm(7, 55), hm(11, 14))]),                  // Oslo, 15 January
+        ] {
+            let got = moon_minutes(&open(lat, lon), JAN1 + d * sun::DAY_MS, tz);
+            assert_eq!(got.len(), want.len());
+            for (g, w) in got.iter().zip(&want) { assert!((g.0 - w.0).abs() < 1.0 && (g.1 - w.1).abs() < 1.0, "{got:?} {want:?}") }
+        }
+    }
+    #[test]
+    fn the_moon_skips_a_rise_and_a_set_each_month() {
+        let s = open(51.48, 0.0);
+        let (mut no_rise, mut no_set) = (0, 0);
+        for d in 0..29 {
+            let w = moon_minutes(&s, JAN1 + d as f64 * sun::DAY_MS, 0.0);
+            no_rise += w.iter().all(|w| w.0 == 0.0) as u32;
+            no_set += w.iter().all(|w| w.1 == 1440.0) as u32;
+        }
+        assert_eq!((no_rise, no_set), (1, 1));
+        // Far north it stays down for days, or up for days.
+        let s = open(78.0, 15.0);
+        let days: Vec<_> = (0..29).map(|d| s.moon(JAN1 + d as f64 * sun::DAY_MS, JAN1 + (d + 1) as f64 * sun::DAY_MS)).collect();
+        assert!(days.iter().any(|d| !d.0 && d.1.is_empty()));
+        assert!(days.iter().any(|d| d.0 && d.1.len() == 1 && d.1[0].1 - d.1[0].0 == sun::DAY_MS));
+    }
+    #[test]
+    fn terrain_hides_the_moon() {
+        let t0 = JAN1 + 258.0 * sun::DAY_MS;
+        let mut s = open(47.37, 8.54);
+        let (_, free) = s.moon(t0, t0 + sun::DAY_MS);
+        // A peak due south splits the span; a ring of cliffs takes all of it.
+        for a in &mut s.ang[700..740] { *a = 1.0 }
+        let (_, two) = s.moon(t0, t0 + sun::DAY_MS);
+        assert_eq!((two.len(), two[0].0, two[1].1), (2, free[0].0, free[0].1));
+        s.ang.fill(1.0);
+        assert_eq!(s.moon(t0, t0 + sun::DAY_MS), (true, vec![]));
     }
 }

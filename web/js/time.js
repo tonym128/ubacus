@@ -57,4 +57,12 @@ export function golden(d, day, six, tz) {
   if (s[0][0] <= a && s[0][1] >= b) return 'all day';
   return s.map(([x, y]) => `${clock(x, tz)}–${clock(y, tz)}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
+// When the moon stands clear of the skyline. `m` is [1 if up at all over an open horizon, from, to, from, to...]; `day` is [start, end].
+export function moonUp(m, [a, b], tz) {
+  const s = [];
+  for (let i = 1; i < m.length; i += 2) if (m[i + 1] - m[i] >= 6e4) s.push([m[i], m[i + 1]]);
+  if (!s.length) return m[0] ? 'never clears the terrain' : 'not up today';
+  if (s[0][0] <= a && s[0][1] >= b) return 'all day';
+  return s.map(([x, y]) => (x <= a ? `until ${clock(y, tz)}` : y >= b ? `from ${clock(x, tz)}` : `${clock(x, tz)}–${clock(y, tz)}`)).join(', ').replace(/, ([^,]*)$/, ' and $1');
+}
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
