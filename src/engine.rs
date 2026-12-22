@@ -1,5 +1,5 @@
 //! The application core exposed to JavaScript. Long work is cut into slices of a few milliseconds per frame.
-use crate::{cam::{self, surf, Camera}, dem::{self, Dem, LEVELS, TILES}, geo, horizon::{Skyline, Year, BINS, ROWS}, render::{self, light, Light, Opts, Renderer, IMG}, solar::{self, Climate}, sun::{self, DAY_MS}};
+use crate::{cam::{self, surf, Camera}, dem::{self, Dem, LEVELS, TILES}, geo, horizon::{Skyline, Year, BINS, ROWS}, render::{self, light, Light, Opts, Renderer, IMG}, solar::{self, Climate}, spots, sun::{self, DAY_MS}};
 use std::collections::VecDeque;
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlCanvasElement, ImageBitmap};
@@ -52,6 +52,9 @@ pub struct Engine {
     climate: Option<Climate>,
 }
 
+/// How far from the middle of the finest level a pin may be, as a share of its width.
+const REACH: f64 = 0.36;
+
 fn now() -> f64 { web_sys::window().and_then(|w| w.performance()).map_or(0.0, |p| p.now()) }
 
 #[wasm_bindgen]
@@ -67,6 +70,17 @@ impl Engine {
             opts: Opts { clouds: false, cover: 0.3, cloud_base: 2000.0, time: 0.0, contours: 0.0, heat: 0.0, heat_max: 12.0, heat_share: 1.0, gain: 1.0, snow: 2500.0 },
             path_on: true, idle: 0.0, scale: 1.0, avg: 8.0, clean: false, capped: false, slow_avg: 0.0, at_floor: 0, climate: None,
         })
+    }
+
+    /// The browser gave back a lost graphics context, empty. Rebuild what was on it; imagery and the sun map are the caller's to reload.
+    pub fn restore(&mut self) -> Result<(), JsError> {
+        self.r = Renderer::new(self.r.canvas.clone(), self.r.quality).map_err(|e| JsError::new(&e))?;
+        self.r.set_levels(&self.dem);
+        for l in 0..LEVELS { for s in 0..TILES * TILES { self.r.put_heights(l, s, &self.dem.tile(l, s)) } }
+        self.light = light(0.0, 0.0, 0.0); // differs from any real one, so the sky is redrawn
+        self.dirty_nrm = [true; 3];
+        self.touch_all();
+        Ok(())
     }
 
     // --- place ----------------------------------------------------------------------------------------------
@@ -90,7 +104,7 @@ impl Engine {
     /// Is this point close enough to the middle of the loaded terrain to analyse without moving the map?
     pub fn covers(&self, lat: f64, lon: f64) -> bool {
         let (x, z) = self.dem.world(lat, lon);
-        x.abs().max(z.abs()) < self.dem.rect(0).2 * 0.36
+        x.abs().max(z.abs()) < self.dem.rect(0).2 * REACH
     }
     pub fn put_heights(&mut self, level: usize, slot: usize, data: &[f32]) {
         self.dem.put(level, slot, data);
@@ -209,7 +223,7 @@ impl Engine {
     pub fn camera(&self) -> Vec<f64> {
         let g = self.cam.goal;
         let (la, lo) = self.dem.unworld(g.x, g.z);
-        vec![g.yaw, g.pitch, g.dist, la, lo, self.cam.heading(), self.cam.standing as u8 as f64, self.cam.look[0], self.cam.look[1]]
+        vec![g.yaw, g.pitch, g.dist, la, lo, self.cam.heading(), self.cam.standing as u8 as f64, self.cam.look[0], self.cam.look[1], self.cam.look[2]]
     }
     /// NaN leaves a component as it is.
     pub fn set_camera(&mut self, yaw: f64, pitch: f64, dist: f64, snap: bool) {
@@ -233,6 +247,10 @@ impl Engine {
             if snap { self.cam.snap(&self.dem) }
             self.wake();
         }
+    }
+    pub fn look_at(&mut self, lat: f64, lon: f64) {
+        (self.cam.goal.x, self.cam.goal.z) = self.dem.world(lat, lon);
+        self.wake();
     }
     pub fn stand(&mut self, on: bool) {
         self.cam.standing = on;
@@ -418,7 +436,7 @@ impl Engine {
         let ready = p.sky.ready();
         let mut days = vec![(self.day[0], self.day[1])];
         // The two solstices frame every other path of the year.
-        if self.starts.len() > 360 { for d in [171, 354] { days.push((self.starts[d], self.starts[d + 1])) } }
+        if self.starts.len() > 360 { for d in sun::solstices(self.starts.len() - 1) { days.push((self.starts[d], self.starts[d + 1])) } }
         for (a, b) in days {
             let n = ((b - a) / 600_000.0).round() as usize;
             self.paths.push((0..=n).map(|i| {
@@ -581,6 +599,21 @@ impl Engine {
         if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) { return f64::NAN }
         self.heat_map[(v * 768.0) as usize * 768 + (u * 768.0) as usize] as f64
     }
+    /// Width of one square of the sun map in metres.
+    pub fn heat_cell(&self) -> f64 { self.dem.rect(0).2 / 768.0 }
+    /// The sunniest spots near the first pin, best first, as [lat, lon, hours, height, distance, azimuth in degrees]. Slope in degrees, distance in metres.
+    pub fn sunniest(&self, slope: f64, dist: f64) -> Vec<f64> {
+        let Some(p) = self.pins.first().filter(|_| !self.heat_map.is_empty()) else { return vec![] };
+        let ((x0, z0, s), (px, pz), cell) = (self.dem.rect(0), self.dem.world(p.lat, p.lon), self.heat_cell());
+        let at = |i: usize| (x0 + ((i % 768) as f64 + 0.5) * cell, z0 + ((i / 768) as f64 + 0.5) * cell);
+        let height: Vec<f32> = (0..768 * 768).map(|i| { let (x, z) = at(i); self.dem.height_world(x, z) }).collect();
+        let want = spots::Want { cell, pin: [px - x0, pz - z0], slope, dist, mid: [-x0, -z0], reach: s * REACH, gap: dist.min(s * REACH) / 4.0, count: 5 };
+        spots::sunniest(&self.heat_map, &height, 768, &want).into_iter().flat_map(|i| {
+            let ((x, z), h) = (at(i), self.heat_map[i] as f64);
+            let (la, lo) = self.dem.unworld(x, z);
+            [la, lo, h, height[i] as f64, (x - px).hypot(z - pz), (x - px).atan2(pz - z).to_degrees().rem_euclid(360.0)]
+        }).collect()
+    }
 
     // --- answers --------------------------------------------------------------------------------------------
     fn hit(&self, u: f64, v: f64) -> Option<(f64, f64)> {
@@ -600,7 +633,7 @@ impl Engine {
     }
     pub fn elevation(&self, lat: f64, lon: f64) -> f64 { self.dem.height(lat, lon) as f64 }
     pub fn pin_ready(&self, i: usize) -> bool { self.pins.get(i).is_some_and(|p| p.sky.ready()) && self.analysing }
-    pub fn year_ready(&self, i: usize) -> bool { self.pins.get(i).is_some_and(|p| !self.starts.is_empty() && p.year.days.len() + 1 == self.starts.len()) }
+    pub fn year_ready(&self, i: usize) -> bool { self.analysing && self.pins.get(i).is_some_and(|p| !self.starts.is_empty() && p.year.days.len() + 1 == self.starts.len()) }
     /// See `Day::flat` for the layout.
     pub fn pin_day(&self, i: usize, start: f64, end: f64) -> Vec<f64> { self.pins[i].sky.day(start, end, None).flat() }
     /// Ten values per day: start, rise, set, noon, noon altitude, up, lit, first, last, always.

@@ -1,6 +1,7 @@
 // Stills, video, PDF and CSV. Video frames are rendered one by one and encoded with WebCodecs,
 // so the result is exact and never depends on how fast this machine can play it back.
 import { Mp4, Pdf } from '../wasm/ubacus.js';
+import { pin, pinTag } from './state.js';
 import { clock, dateStr, dur, MONTHS } from './time.js';
 
 export function save(blob, name) {
@@ -26,17 +27,21 @@ function plate(g, x, y, title, rows) {
 function credit(g, w, h, s) { g.font = `500 ${Math.round(h / 60)}px ${FONT}`; g.textAlign = 'right'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(s, w - 15, h - 13); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(s, w - 16, h - 14); }
 
 export class Exporter {
-  // app: { engine, canvas, state, info(day), credit(), place(), resume() }
+  // app: { engine, canvas, state, lost, resets, info(day), credit(), place(), resume() }
   constructor(app) { this.app = app; }
 
   async session(w, h, fn) {
     const { engine, canvas } = this.app;
+    const resets = this.app.resets;
+    // After a graphics reset the canvas is blank or out of date, even if it has since come back.
+    this.check = () => { if (this.app.lost || this.app.resets !== resets) throw new Error('The graphics driver reset. Try again in a moment.'); };
+    this.check();
     const cam = engine.camera(), t = this.app.state.time, size = [canvas.width, canvas.height];
     this.app.exporting = true;
     engine.set_option('clean', 1);
     engine.set_option('shift_x', 0); engine.set_option('shift_y', 0);
     engine.resize(w, h);
-    try { return await fn(cam); } finally {
+    try { const r = await fn(cam); this.check(); return r; } finally {
       engine.set_option('clean', 0);
       engine.resize(...size);
       this.app.shift();
@@ -57,7 +62,7 @@ export class Exporter {
       credit(g, w, h, this.app.credit());
       return new Promise((r) => c.toBlob(r, 'image/png'));
     });
-    save(blob, `ubacus-${state.pins[0].lat.toFixed(3)}_${state.pins[0].lon.toFixed(3)}.png`);
+    save(blob, `ubacus-${pin().lat.toFixed(3)}_${pin().lon.toFixed(3)}.png`);
   }
 
   async codec(w, h, fps) {
@@ -87,7 +92,7 @@ export class Exporter {
     enc.configure(cfg);
     await this.session(w, h, async (cam) => {
       const [c, g] = this.compose(w, h), standing = !!cam[6];
-      const day = this.app.info(state.time), year = kind === 'year' ? this.app.year(0) : null;
+      const day = this.app.info(state.time), year = kind === 'year' ? this.app.year() : null;
       const half = 36e5, a = day.always ? day.start : Math.min(day.rise, day.first || Infinity) - half, b = day.always ? day.start + 864e5 : Math.max(day.set, day.last || 0) + half;
       for (let f = 0; f < total; f++) {
         if (fail) throw fail;
@@ -114,6 +119,7 @@ export class Exporter {
           plate(g, 28, 28, 'First sun', [['Date', dateStr(d.noon, tz)], ['Sunrise', clock(d.rise, tz)], ['First sun here', none ? 'None today' : clock(d.first, tz)], ['Later by', none ? '–' : dur(Math.max(0, d.first - d.rise))], ['Direct sun', dur(d.lit)], ['Taken by terrain', dur(lost)]]);
           plate(g, w / 2 + 28, 28, 'Last sun', [['Place', this.app.place()], ['Last sun here', none ? 'None today' : clock(d.last, tz)], ['Sunset', clock(d.set, tz)], ['Earlier by', none ? '–' : dur(Math.max(0, d.set - d.last))], ['Average cloud', `${Math.round(this.app.cloud(d.noon))}%`], ['1 kW of panels', Number.isFinite(solar) ? `${solar.toFixed(1)} kWh` : '–']]);
         }
+        this.check();
         credit(g, w, h, this.app.credit());
         const vf = new VideoFrame(c, { timestamp: Math.round(f * 1e6 / fps), duration: Math.round(1e6 / fps) });
         enc.encode(vf, { keyFrame: f % 60 === 0 });
@@ -122,7 +128,7 @@ export class Exporter {
         while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2));
         if (f % 2 === 0) await new Promise((r) => requestAnimationFrame(r));
       }
-    });
+    }).catch((e) => { if (enc.state !== 'closed') enc.close(); mux.free(); throw e; });
     if (done) { enc.close(); mux.free(); return null; }
     await enc.flush();
     enc.close();
@@ -138,14 +144,14 @@ export class Exporter {
     const n = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '');
     const t = (v) => (Number.isFinite(v) ? clock(v, tz) : '');
     const body = rows.map((r) => [r.iso, t(r.rise), t(r.first), n((r.first - r.rise) / 6e4, 0), t(r.set), t(r.last), n((r.set - r.last) / 6e4, 0), n(r.up / 36e5), n(r.lit / 36e5), n((r.up - r.lit) / 36e5), n(r.cloud, 0), n(r.kwh)]);
-    save(new Blob([[head, ...body].map((r) => r.join(',')).join('\n')], { type: 'text/csv' }), 'ubacus-year.csv');
+    save(new Blob([[head, ...body].map((r) => r.join(',')).join('\n')], { type: 'text/csv' }), `ubacus-year${pinTag() && `-${pinTag()}`}.csv`);
   }
 
   async pdf(rows, carpet, onProgress) {
     const { engine, canvas, state } = this.app, tz = state.tz, p = new Pdf(), [iw, ih] = [1280, 720];
     const INK = 0x1b2030, MUTE = 0x666c82, GOLD = 0xb87a10, RULE = 0xd8dae4;
     const year = dateStr(state.time, tz, { year: 'numeric' }), name = this.app.place();
-    const foot = (n) => { p.text(105, 288, `Ubacus · ${state.pins[0].lat.toFixed(4)}, ${state.pins[0].lon.toFixed(4)} · page ${n}`, 8, false, MUTE, 1); };
+    const foot = (n) => { p.text(105, 288, `Ubacus · ${pin().lat.toFixed(4)}, ${pin().lon.toFixed(4)} · page ${n}`, 8, false, MUTE, 1); };
     p.page();
     p.text(15, 22, `Sunlight report, ${year}`, 22, true, INK, 0);
     p.text(15, 30, name, 12, false, MUTE, 0);
@@ -168,10 +174,11 @@ export class Exporter {
       [['Direct sun', 0xf7be54], ['Sun up, blocked by terrain', 0x74709e], ['Twilight', 0x343a62], ['Night', 0x0d1120]].forEach(([s, c], i) => { p.rect(22 + i * 46, 273, 4, 3, c); p.text(28 + i * 46, 275.6, s, 8.5, false, INK, 0); });
     }
     foot(1);
-    await this.session(iw, ih, async () => {
+    const whole = await this.session(iw, ih, async () => {
       const shot = async (t) => {
         engine.snapshot(0, 0, iw, ih, t);
         const b = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+        this.check();
         return new Uint8Array(await b.arrayBuffer());
       };
       for (const [i, r] of rows.list.entries()) {
@@ -188,9 +195,11 @@ export class Exporter {
           if (Number.isFinite(t)) p.jpeg(await shot(t), iw, ih, 21, y + 2.5, 168, 94.5);
         }
         foot(i + 2);
-        if (onProgress((i + 1) / rows.list.length) === false) return;
+        if (onProgress((i + 1) / rows.list.length) === false) return false;
       }
+      return true;
     });
+    if (!whole) { p.free(); return null; }
     const bytes = p.finish();
     p.free();
     save(new Blob([bytes], { type: 'application/pdf' }), `ubacus-report-${year}.pdf`);

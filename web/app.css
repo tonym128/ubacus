@@ -48,7 +48,8 @@ table{border-collapse:collapse;width:100%}
 .facts{margin:16px 0 0}.facts div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}.facts dt{color:var(--mute)}.facts dd{margin:0;text-align:right}
 .row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .pin{border-top:1px solid var(--line);padding:10px 0}.pin:first-child{margin-top:12px}
-.pin header{display:flex;align-items:center;gap:8px}.pin header b{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#10141f;font-size:14px;flex:none}
+.pin header{display:flex;align-items:center;gap:8px}.tag,.pin header .tag{width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:#10141f;font-size:14px;font-weight:700;flex:none;opacity:1}.place .tag{float:left;margin:1px 8px 0 0}
+.pin.on{box-shadow:inset 3px 0 var(--sun);padding-left:12px}
 .pin header input{flex:1;min-width:0;background:none;border:1px solid transparent;border-radius:5px;height:32px;padding:0 6px;font-weight:600}.pin header input:hover,.pin header input:focus{border-color:var(--line);background:#0e1320}
 .pin header button{padding:3px 9px;min-height:32px}
 .pin dl{display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0 0;gap:4px}.pin dt{color:var(--mute);font-size:13.5px}.pin dd{margin:0;font-weight:500}
@@ -73,6 +74,11 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;color:var(--mute);font-siz
 #legend .seg{grid-template-columns:repeat(4,1fr)}#legend .seg button{font-size:14.5px;padding:4px 2px;min-height:34px}
 .ramp{height:12px;border-radius:3px;margin-top:10px;background:linear-gradient(90deg,#1c1935,#431c5c 20%,#8f2c68 40%,#d95a3c 60%,#f7a43a 80%,#ffedaa)}
 .scale{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:3px}
+.best{display:grid;grid-template-columns:1fr 1fr auto;gap:4px;margin-top:8px}.best select{margin:0;padding:0 2px;font-size:14.5px;min-width:0}.best button{font-size:14.5px;padding:4px 8px}
+#best-say{margin-top:6px}#best-say:empty{margin:0}
+#best{list-style:none;margin:6px 0 0;padding:3px;max-height:min(200px,24dvh);overflow:auto;scrollbar-width:thin;scrollbar-color:#3a445f transparent}
+#best li>button{display:flex;gap:10px;width:100%;border:0;background:none;padding:5px 4px;font-size:15px}#best li>button:hover,#best [aria-expanded=true]{background:var(--raise)}#best b{color:var(--sun);font-weight:600}#best span:last-child{margin-left:auto}
+#best .row{margin:4px 0 6px}#best .row button{flex:1;padding:4px;font-size:14.5px;white-space:nowrap}
 
 #time{left:var(--gap);right:var(--gap);bottom:var(--gap);padding:8px 12px 10px;display:grid;gap:7px}
 .clock{display:flex;align-items:center;gap:6px}.clock button{min-height:32px;padding:3px 11px}.clock input{height:32px}
@@ -111,9 +117,13 @@ dialog header{display:flex;justify-content:space-between;align-items:center;marg
   #tools{top:68px}#tools :is(button,a){width:60px;font-size:12.5px;padding:6px 2px 4px}
   .pop{right:76px;top:68px;width:min(270px,calc(100vw - 92px));max-height:56dvh;overflow:auto}
   #legend{right:var(--gap);left:var(--gap);width:auto;bottom:calc(244px + env(safe-area-inset-bottom))}
+  #best{max-height:84px}
   #credit{left:10px;right:auto;bottom:calc(226px + env(safe-area-inset-bottom));max-width:94vw;text-align:left;font-size:11px}
   #toast{bottom:260px}#load{top:70px;left:var(--gap);transform:none;width:calc(100vw - 90px)}
   .cards{grid-template-columns:1fr}
 }
 @media (max-height:640px) and (min-width:821px){#tools :is(button,a) span{display:none}#tools :is(button,a){width:46px;padding:8px}.pop,#legend,#credit{right:74px}}
+/* Short phones: keep the tools clear of the sun map legend, then of the clock. */
+@media (max-width:820px) and (max-height:780px){#legend{right:86px}}
+@media (max-width:820px) and (max-height:660px){#tools :is(button,a) span{display:none}#tools :is(button,a){width:46px;min-height:0;padding:7px 2px 6px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

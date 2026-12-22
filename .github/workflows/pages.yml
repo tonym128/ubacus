@@ -25,6 +25,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@0.2.130
+      - run: npm install --global binaryen@132.0.0 # wasm-opt
       - run: cargo test
       - run: ./build.sh
       - uses: actions/upload-pages-artifact@v3

@@ -27,7 +27,7 @@
 
 <aside id="panel" aria-label="Sunlight at this place">
   <button id="grip" aria-label="Show or hide the panel" aria-expanded="true"></button>
-  <div class="place"><h2 id="p-name">…</h2><p id="p-sub"></p></div>
+  <div class="place"><b id="p-pin" class="tag" hidden></b><h2 id="p-name">…</h2><p id="p-sub"></p></div>
   <div id="tabs" role="tablist">
     <button role="tab" id="t-day" aria-controls="v-day" aria-selected="true">Day</button>
     <button role="tab" id="t-year" aria-controls="v-year" aria-selected="false" tabindex="-1">Year</button>
@@ -54,6 +54,7 @@
         <div><dt>Noon sun</dt><dd><button data-jump="noon" id="d-noon">–</button></dd></div>
         <div><dt>Golden hour</dt><dd id="d-gold">–</dd></div>
         <div><dt>Moon</dt><dd id="d-moon">–</dd></div>
+        <div hidden><dt>Sun left by cloud, forecast</dt><dd id="d-sunny">–</dd></div>
         <div><dt>Average cloud this month</dt><dd id="d-cloud">–</dd></div>
         <div><dt>1 kW of panels, this month</dt><dd id="d-kwh">–</dd></div>
       </dl>
@@ -71,6 +72,7 @@
     </section>
     <section id="v-cmp" role="tabpanel" aria-labelledby="t-cmp" hidden>
       <p class="say">Put a pin on each side of the river and see which one gets the sun.</p>
+      <p id="cmp-pick" class="fine" hidden>The other tabs, Stand here and exports describe the marked pin. Choose a card, or a pin on the land, to change it.</p>
       <div id="pins"></div>
       <div class="row"><button id="b-add" class="solid">Add a pin</button></div>
       <div id="cmp-chart" hidden><h3>Sun through the year</h3><canvas id="c-lines" data-tip role="img" aria-label="Hours of direct sun per day through the year, one line per pin"></canvas><p class="key" id="cmp-key"></p></div>
@@ -99,6 +101,7 @@
   <button id="b-heat" aria-pressed="false" title="Colour the land by hours of direct sun"><svg><use href="#i-heat"/></svg><span>Sun map</span></button>
   <button id="b-stand" aria-pressed="false" title="Stand at the pin and look around"><svg><use href="#i-eye"/></svg><span>Stand here</span></button>
   <button id="b-layers" aria-expanded="false" aria-controls="pop-layers" title="Map style and overlays"><svg><use href="#i-layers"/></svg><span>Layers</span></button>
+  <button id="b-share" title="Share a link to this view"><svg><use href="#i-share"/></svg><span>Share</span></button>
   <button id="b-export" title="Save a picture, video or report"><svg><use href="#i-save"/></svg><span>Export</span></button>
   <a id="b-about" href="about.html" title="What Ubacus does, how it works, and data sources"><svg><use href="#i-info"/></svg><span>About</span></a>
 </nav>
@@ -117,6 +120,9 @@
 <div id="legend" hidden>
   <div class="seg" id="heat-kind"></div>
   <div class="ramp"></div><div class="scale"><span>0 h</span><span id="heat-mid"></span><span id="heat-max"></span></div>
+  <div class="best"><select id="best-slope" aria-label="Steepest ground to include"><option value="90">Any slope</option><option value="10">Up to 10°</option><option value="20" selected>Up to 20°</option><option value="30">Up to 30°</option></select><select id="best-dist" aria-label="Distance from pin A"><option value="1000">Within 1 km</option><option value="2000">Within 2 km</option><option value="5000" selected>Within 5 km</option><option value="1e9">Any distance</option></select><button id="b-best" aria-expanded="false" aria-controls="best" disabled>Sunniest spots</button></div>
+  <p id="best-say" class="fine" role="status"></p>
+  <ol id="best" aria-label="Sunniest spots" hidden></ol>
 </div>
 
 <section id="time" aria-label="Date and time">
@@ -153,6 +159,7 @@
 <symbol id="i-eye" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.500"/><path d="M12 8.500v7M8 11h8M12 15.500L9 22M12 15.500l3 6.500"/></symbol>
 <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></symbol>
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.500"/><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="19" r="2.500"/><path d="M8.200 10.700l7.600-4.400M8.200 13.300l7.600 4.400"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.500"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.500"/></symbol>

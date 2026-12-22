@@ -79,3 +79,48 @@ pub fn assess(sky: &Skyline, cl: &Climate, mids: &[f64], fixed: Option<(f64, f64
     });
     Yield { tilt, az, month: run(tilt, az, true), open: run(tilt, az, false) }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::horizon::BINS;
+
+    /// A skyline of the same height all the way round.
+    fn ring(lat: f64, deg: f32) -> Skyline {
+        Skyline { lat, lon: 0.0, ground: 0.0, eye: 0.0, ang: vec![deg.to_radians(); BINS], dist: vec![1000.0; BINS], done: BINS }
+    }
+    fn climate(dni: f32, dhi: f32) -> Climate {
+        Climate { data: [dni, dhi, 0.0].repeat(12 * 24) }
+    }
+    /// The first of each month of 2025, near enough.
+    fn mids() -> Vec<f64> {
+        (0..12).map(|m| 1_735_689_600_000.0 + (m as f64 * 30.4).floor() * DAY_MS).collect()
+    }
+
+    #[test]
+    fn diffuse_light_on_a_flat_panel_is_simple_arithmetic() {
+        // 100 W/m2 for the 12.1 hours the equatorial sun is up, less losses.
+        let y = assess(&ring(0.0, 0.0), &climate(0.0, 100.0), &mids(), Some((0.0, 0.0)));
+        for v in y.month { assert!((v - 0.1 * 12.1 * PERFORMANCE).abs() < 0.03, "{v}") }
+    }
+    #[test]
+    fn open_ground_loses_nothing() {
+        let y = assess(&ring(46.0, 0.0), &climate(700.0, 80.0), &mids(), Some((0.5, PI)));
+        for (a, b) in y.month.iter().zip(y.open) { assert!((a - b).abs() < 0.02 * b, "{a} {b}") }
+    }
+    #[test]
+    fn a_ridge_above_the_winter_sun_takes_the_beam() {
+        // At 46N the December sun peaks near 21 degrees and the June sun near 67.
+        let y = assess(&ring(46.0, 30.0), &climate(700.0, 0.0), &mids(), Some((0.5, PI)));
+        assert!(y.month[11] == 0.0 && y.open[11] > 1.0, "{} {}", y.month[11], y.open[11]);
+        assert!(y.month[5] > 0.5 * y.open[5]);
+    }
+    #[test]
+    fn best_panels_face_the_equator() {
+        let n = assess(&ring(46.0, 0.0), &climate(700.0, 80.0), &mids(), None);
+        let s = assess(&ring(-46.0, 0.0), &climate(700.0, 80.0), &mids(), None);
+        assert!((n.az - PI).abs() < 0.3, "{}", n.az);
+        assert!(s.az.sin().abs() < 0.3 && s.az.cos() > 0.9, "{}", s.az);
+        assert!(n.tilt > 0.4 && s.tilt > 0.4);
+    }
+}
