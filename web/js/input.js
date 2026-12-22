@@ -4,7 +4,7 @@ import { LAYERS } from './tiles.js';
 import * as Ch from './charts.js';
 import { FlatMap } from './map2d.js';
 import { $, R, S, TAGS, canvas, coord, pin, pinTag } from './state.js';
-import { exporter, makeCsv, makePdf, openReport, runExport } from './reports.js';
+import { exporter, makeCsv, makeIcs, makePdf, openReport, runExport } from './reports.js';
 import { share, writeUrl } from './url.js';
 import { compass, placing, progress, tip, toast } from './ui.js';
 import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged, selectPin } from './place.js';
@@ -144,7 +144,7 @@ export function wire() {
   $('x-png').onclick = () => runExport('Picture', () => exporter.image());
   $('x-mp4').onclick = () => runExport('Video', (p) => exporter.video({ kind: $('x-kind').value, seconds: +$('x-len').value, spin: $('x-spin').checked }, p));
   $('x-pdf').onclick = makePdf; $('r-pdf').onclick = () => { $('dlg-report').close(); makePdf(); };
-  $('x-csv').onclick = makeCsv; $('r-csv').onclick = makeCsv;
+  $('x-csv').onclick = makeCsv; $('r-csv').onclick = makeCsv; $('x-ics').onclick = makeIcs;
   $('x-stop').onclick = () => { R.stop = true; };
   $('dlg-export').addEventListener('close', () => { R.stop = true; });
 

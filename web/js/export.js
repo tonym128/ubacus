@@ -1,7 +1,8 @@
-// Stills, video, PDF and CSV. Video frames are rendered one by one and encoded with WebCodecs,
+// Stills, video, PDF, CSV and calendar. Video frames are rendered one by one and encoded with WebCodecs,
 // so the result is exact and never depends on how fast this machine can play it back.
 import { Mp4, Pdf } from '../wasm/ubacus.js';
 import { pin, pinTag } from './state.js';
+import { calendar } from './ics.js';
 import { clock, dateStr, dur, MONTHS } from './time.js';
 
 export function save(blob, name) {
@@ -145,6 +146,13 @@ export class Exporter {
     const t = (v) => (Number.isFinite(v) ? clock(v, tz) : '');
     const body = rows.map((r) => [r.iso, t(r.rise), t(r.first), n((r.first - r.rise) / 6e4, 0), t(r.set), t(r.last), n((r.set - r.last) / 6e4, 0), n(r.up / 36e5), n(r.lit / 36e5), n((r.up - r.lit) / 36e5), n(r.cloud, 0), n(r.kwh)]);
     save(new Blob([[head, ...body].map((r) => r.join(',')).join('\n')], { type: 'text/csv' }), `ubacus-year${pinTag() && `-${pinTag()}`}.csv`);
+  }
+
+  // False when there is nothing to save: no direct sun all year.
+  ics(days, every) {
+    const s = calendar({ days, every, lat: pin().lat, lon: pin().lon, place: this.app.place(), tz: this.app.state.tz, now: Date.now() });
+    if (s) save(new Blob([s], { type: 'text/calendar' }), `ubacus-calendar${pinTag() && `-${pinTag()}`}.ics`);
+    return !!s;
   }
 
   async pdf(rows, carpet, onProgress) {
