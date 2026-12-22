@@ -28,6 +28,8 @@ export function yearStarts(y, tz) {
   if (!years.has(k)) years.set(k, Float64Array.from({ length: daysIn(y) + 1 }, (_, i) => zoned(y, 1, 1 + i, 0, 0, tz)));
   return years.get(k);
 }
+// Positions of 21 June and 21 December in the result of yearStarts.
+export const solstices = (starts) => [171, 354].map((d) => d + (starts.length > 366));
 export const dayOfYear = (ms, tz) => { const p = parts(ms, tz); return Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(p.y, 0, 1)) / 864e5); };
 export const valid = (tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 

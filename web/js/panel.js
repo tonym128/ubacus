@@ -64,11 +64,11 @@ function renderDay(ready) {
 }
 export function drawSky() {
   if (!R.sky || S.tab !== 'day') return;
-  const n = R.engine.sky_now(S.time), st = S.starts, path = (a, b) => R.engine.sun_path(a, b, 288);
+  const n = R.engine.sky_now(S.time), st = S.starts, [jun, dec] = T.solstices(st), path = (a, b) => R.engine.sun_path(a, b, 288);
   const key = `${S.day[0]}|${R.yearKey}|${S.pins[0].lat}|${S.pins[0].lon}`;
   if (S.pathKey !== key) {
     S.pathKey = key;
-    S.paths = [{ pts: path(st[171], st[172]), label: 'June solstice' }, { pts: path(st[354], st[355]), label: 'December solstice' }, { pts: path(...S.day), main: true }];
+    S.paths = [{ pts: path(st[jun], st[jun + 1]), label: 'June solstice' }, { pts: path(st[dec], st[dec + 1]), label: 'December solstice' }, { pts: path(...S.day), main: true }];
   }
   $('c-sky').hit = Ch.skyline($('c-sky'), { sky: R.sky, paths: S.paths, now: { az: n[0], alt: n[1], lit: n[2] }, south: S.pins[0].lat < 0 });
   const km = n[6] < 950 ? `${Math.round(n[6] / 10) * 10} m` : `${(n[6] / 1000).toFixed(1)} km`;
@@ -110,7 +110,7 @@ function renderCompare() {
   }
   S.pins.forEach((p, i) => {
     const dd = box.children[i].querySelectorAll('dd'), h = (v) => (Number.isFinite(v) ? T.dur(v) : '–'), y = yearOf(i);
-    if (R.engine.pin_ready(i)) [S.time, S.starts[171] + 432e5, S.starts[354] + 432e5].forEach((t, k) => { dd[k].textContent = h(dayInfo(i, t).lit); });
+    if (R.engine.pin_ready(i)) [S.time, ...T.solstices(S.starts).map((d) => S.starts[d] + 432e5)].forEach((t, k) => { dd[k].textContent = h(dayInfo(i, t).lit); });
     dd[3].textContent = y ? h(avg(y, (d) => d.lit)) : '…';
   });
   $('b-add').disabled = S.pins.length >= 4;

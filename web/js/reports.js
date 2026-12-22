@@ -23,7 +23,7 @@ function reportRows() {
   const y = yearOf(0), kw = pv(0), yr = T.parts(S.time, S.tz).y;
   if (!y) return null;
   const row = (i, label) => { const d = y[i], m = T.parts(d.noon, S.tz).m - 1; return { ...d, label, i, iso: T.iso(d.noon, S.tz), cloud: W.monthCloud(S.weather.data, m), kwh: kw?.month[m] ?? NaN }; };
-  const north = S.pins[0].lat >= 0, list = [row(171, `${north ? 'Longest' : 'Shortest'} day, 21 Jun`), row(354, `${north ? 'Shortest' : 'Longest'} day, 21 Dec`)];
+  const north = S.pins[0].lat >= 0, [jun, dec] = T.solstices(S.starts), list = [row(jun, `${north ? 'Longest' : 'Shortest'} day, 21 Jun`), row(dec, `${north ? 'Shortest' : 'Longest'} day, 21 Dec`)];
   for (let m = 0; m < 12; m++) list.push(row(T.dayOfYear(T.zoned(yr, m + 1, 1, 12, 0, S.tz), S.tz), `1 ${new Date(Date.UTC(2000, m, 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' })}`));
   const lit = avg(y, (d) => d.lit);
   return { list, all: () => y.map((_, i) => row(i, '')), year: { lit, lost: avg(y, (d) => d.up) - lit } };

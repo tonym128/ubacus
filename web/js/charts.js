@@ -83,7 +83,7 @@ export const niceMax = (v) => { const p = 10 ** Math.floor(Math.log10(Math.max(v
 
 // Hours of sun through the year, one line per place.
 export function lines(cv, { series }) {
-  const [g, w, h] = prep(cv, 160), x0 = 24, b = h - 18, all = series.flatMap((s) => Array.from(s.v)), max = niceMax(Math.max(3, ...all));
+  const [g, w, h] = prep(cv, 160), x0 = 24, b = h - 18, all = series.flatMap((s) => Array.from(s.v)), max = niceMax(Math.max(3, ...all)), n = series[0].v.length - 1;
   for (let i = 0; i <= 3; i++) { const y = b - i / 3 * (b - 10); g.strokeStyle = C.grid; g.beginPath(); g.moveTo(x0, y); g.lineTo(w, y); g.stroke(); label(g, +(max * i / 3).toFixed(1), x0 - 5, y + 4, 'right'); }
   label(g, 'hours of sun per day', w, 9, 'right');
   for (const s of series) {
@@ -92,7 +92,7 @@ export function lines(cv, { series }) {
     g.stroke();
   }
   monthTicks(g, x0, w, h - 4);
-  return (x) => (x < x0 ? null : Math.max(0, Math.min(364, Math.round((x - x0) / (w - x0) * 364))));
+  return (x) => (x < x0 ? null : Math.max(0, Math.min(n, Math.round((x - x0) / (w - x0) * n))));
 }
 
 // The two scrubber strips along the bottom.

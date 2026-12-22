@@ -139,6 +139,9 @@ pub fn moon(ms: f64, lat: f64, lon: f64) -> Moon {
     Moon { pos, lit: (1.0 + inc.cos()) / 2.0 }
 }
 
+/// Day indices of 21 June and 21 December in a year of `days` days.
+pub fn solstices(days: usize) -> [usize; 2] { [171, 354].map(|d| d + (days > 365) as usize) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +189,13 @@ mod tests {
         assert!(moon(1_749_627_840_000.0, 0.0, 0.0).lit > 0.99);
         // New moon 2025-06-25 10:32 UTC
         assert!(moon(1_750_847_520_000.0, 0.0, 0.0).lit < 0.01);
+    }
+
+    #[test]
+    fn solstices_fall_on_the_21st() {
+        for (feb, days) in [(28, 365), (29, 366)] {
+            let before = |months: &[usize]| months.iter().sum::<usize>() + 20;
+            assert_eq!(solstices(days), [before(&[31, feb, 31, 30, 31]), before(&[31, feb, 31, 30, 31, 30, 31, 31, 30, 31, 30])]);
+        }
     }
 }

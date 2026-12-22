@@ -418,7 +418,7 @@ impl Engine {
         let ready = p.sky.ready();
         let mut days = vec![(self.day[0], self.day[1])];
         // The two solstices frame every other path of the year.
-        if self.starts.len() > 360 { for d in [171, 354] { days.push((self.starts[d], self.starts[d + 1])) } }
+        if self.starts.len() > 360 { for d in sun::solstices(self.starts.len() - 1) { days.push((self.starts[d], self.starts[d + 1])) } }
         for (a, b) in days {
             let n = ((b - a) / 600_000.0).round() as usize;
             self.paths.push((0..=n).map(|i| {
