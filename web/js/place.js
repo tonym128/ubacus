@@ -8,6 +8,7 @@ import { progress, toast } from './ui.js';
 import { pvCache, setTime } from './time-control.js';
 import { refresh, renderPlace, showTab } from './panel.js';
 import { startHeat } from './sunmap.js';
+import { checkBest, clearBest } from './sunniest.js';
 
 export async function goTo(lat, lon, { name = '', keep = false, snap = true } = {}) {
   const my = ++R.gen;
@@ -24,7 +25,7 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   if (far.length) { S.pins = S.pins.filter((p) => !far.includes(p)); toast(`${far.length} comparison pin${far.length > 1 ? 's were' : ' was'} outside the new map and removed.`); }
   S.active = Math.max(0, S.pins.indexOf(on));
   pushPins();
-  if (S.heat) R.engine.set_option('heat', 0);
+  if (S.heat) { R.engine.set_option('heat', 0); clearBest(false); }
   const cam = R.engine.camera();
   R.engine.look_at_pin(snap);
   R.engine.set_camera(snap ? (lat < 0 ? Math.PI - 0.5 : -0.5) : NaN, snap ? 0.5 : cam[1], { 12: 19000, 13: 11000, 14: 6500, 15: 3800 }[S.zoom] * (innerWidth < 820 ? 1.35 : 1), snap);
@@ -114,7 +115,7 @@ export function loadImagery() {
 }
 function pushPins() { R.engine.set_pins(Float64Array.from(S.pins.flatMap((p) => [p.lat, p.lon, p.eye])), S.active); }
 function resetShown() { R.day = null; R.sky = null; R.carpetImg = null; }
-function resetResults() { resetShown(); R.dayKey = ''; R.years = []; pvCache.clear(); }
+function resetResults() { resetShown(); R.dayKey = ''; R.years = []; pvCache.clear(); checkBest(); }
 // Describe another pin. Skylines and years are kept per pin, so there is nothing to measure again.
 export function selectPin(i) {
   if (i === S.active) return;

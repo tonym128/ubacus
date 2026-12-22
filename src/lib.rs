@@ -9,4 +9,5 @@ pub mod mp4;
 pub mod pdf;
 pub mod render;
 pub mod solar;
+pub mod spots;
 pub mod sun;

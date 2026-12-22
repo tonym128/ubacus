@@ -119,6 +119,9 @@
 <div id="legend" hidden>
   <div class="seg" id="heat-kind"></div>
   <div class="ramp"></div><div class="scale"><span>0 h</span><span id="heat-mid"></span><span id="heat-max"></span></div>
+  <div class="best"><select id="best-slope" aria-label="Steepest ground to include"><option value="90">Any slope</option><option value="10">Up to 10°</option><option value="20" selected>Up to 20°</option><option value="30">Up to 30°</option></select><select id="best-dist" aria-label="Distance from pin A"><option value="1000">Within 1 km</option><option value="2000">Within 2 km</option><option value="5000" selected>Within 5 km</option><option value="1e9">Any distance</option></select><button id="b-best" aria-expanded="false" aria-controls="best" disabled>Sunniest spots</button></div>
+  <p id="best-say" class="fine" role="status"></p>
+  <ol id="best" aria-label="Sunniest spots" hidden></ol>
 </div>
 
 <section id="time" aria-label="Date and time">

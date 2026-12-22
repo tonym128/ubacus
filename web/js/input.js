@@ -11,6 +11,7 @@ import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged, selectPin }
 import { setDay, setTime, shiftDay, yearOf } from './time-control.js';
 import { refresh, showTab } from './panel.js';
 import { HEATS, setHeat, startHeat } from './sunmap.js';
+import { clearBest, findBest } from './sunniest.js';
 import { parseCoord, pickHit, search, showHits } from './search.js';
 import { play } from './playback.js';
 import { pinAt, resize } from './loop.js';
@@ -118,6 +119,8 @@ export function wire() {
   $('b-north').onclick = () => { const c = R.engine.camera(); if (c[6]) R.engine.look(0, c[8]); else R.engine.set_camera(0, NaN, NaN, false); };
   $('b-heat').onclick = () => setHeat(S.heat ? null : 'year');
   $('heat-kind').replaceChildren(...Object.entries(HEATS).map(([k, s]) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = s; b.onclick = () => setHeat(k); return b; }));
+  $('b-best').onclick = () => { if ($('best-say').textContent) clearBest(true); else findBest(); };
+  $('best-slope').onchange = $('best-dist').onchange = () => { if ($('best-say').textContent) findBest(); };
   $('b-stand').onclick = () => { const on = $('b-stand').getAttribute('aria-pressed') !== 'true'; $('b-stand').setAttribute('aria-pressed', on); R.engine.stand(on); if (!on) R.engine.look_at_pin(false); };
   $('b-layers').onclick = () => { const p = $('pop-layers'); p.hidden = !p.hidden; $('b-layers').setAttribute('aria-expanded', !p.hidden); };
   $('b-export').onclick = () => $('dlg-export').showModal();

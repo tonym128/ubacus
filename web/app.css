@@ -74,6 +74,11 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;color:var(--mute);font-siz
 #legend .seg{grid-template-columns:repeat(4,1fr)}#legend .seg button{font-size:14.5px;padding:4px 2px;min-height:34px}
 .ramp{height:12px;border-radius:3px;margin-top:10px;background:linear-gradient(90deg,#1c1935,#431c5c 20%,#8f2c68 40%,#d95a3c 60%,#f7a43a 80%,#ffedaa)}
 .scale{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:3px}
+.best{display:grid;grid-template-columns:1fr 1fr auto;gap:4px;margin-top:8px}.best select{margin:0;padding:0 2px;font-size:14.5px;min-width:0}.best button{font-size:14.5px;padding:4px 8px}
+#best-say{margin-top:6px}#best-say:empty{margin:0}
+#best{list-style:none;margin:6px 0 0;padding:3px;max-height:min(200px,24dvh);overflow:auto;scrollbar-width:thin;scrollbar-color:#3a445f transparent}
+#best li>button{display:flex;gap:10px;width:100%;border:0;background:none;padding:5px 4px;font-size:15px}#best li>button:hover,#best [aria-expanded=true]{background:var(--raise)}#best b{color:var(--sun);font-weight:600}#best span:last-child{margin-left:auto}
+#best .row{margin:4px 0 6px}#best .row button{flex:1;padding:4px;font-size:14.5px;white-space:nowrap}
 
 #time{left:var(--gap);right:var(--gap);bottom:var(--gap);padding:8px 12px 10px;display:grid;gap:7px}
 .clock{display:flex;align-items:center;gap:6px}.clock button{min-height:32px;padding:3px 11px}.clock input{height:32px}
@@ -112,6 +117,7 @@ dialog header{display:flex;justify-content:space-between;align-items:center;marg
   #tools{top:68px}#tools :is(button,a){width:60px;font-size:12.5px;padding:6px 2px 4px}
   .pop{right:76px;top:68px;width:min(270px,calc(100vw - 92px));max-height:56dvh;overflow:auto}
   #legend{right:var(--gap);left:var(--gap);width:auto;bottom:calc(244px + env(safe-area-inset-bottom))}
+  #best{max-height:84px}
   #credit{left:10px;right:auto;bottom:calc(226px + env(safe-area-inset-bottom));max-width:94vw;text-align:left;font-size:11px}
   #toast{bottom:260px}#load{top:70px;left:var(--gap);transform:none;width:calc(100vw - 90px)}
   .cards{grid-template-columns:1fr}

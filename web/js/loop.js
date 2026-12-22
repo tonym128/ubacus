@@ -4,6 +4,7 @@ import { $, R, S, TAGS } from './state.js';
 import { tick } from './time-control.js';
 import { drawSky, refresh, renderYear } from './panel.js';
 import { heatScale } from './sunmap.js';
+import { clearBest } from './sunniest.js';
 import { advance } from './playback.js';
 
 const pool2 = [];
@@ -37,7 +38,7 @@ export function frame(now) {
   try { f = R.engine.frame(dt); } catch (e) { console.error(e); return; }
   if (f & 2) refresh();
   if (f & 4) refresh();
-  if (f & 8) { S.heatMax = Math.max(1, Math.ceil(R.engine.heat_top() * 2) / 2); R.engine.set_option('heat_max', S.heatMax); heatScale(); }
+  if (f & 8) { S.heatMax = Math.max(1, Math.ceil(R.engine.heat_top() * 2) / 2); R.engine.set_option('heat_max', S.heatMax); heatScale(); clearBest(true); }
   if (f & 1) {
     labels();
     $('needle').style.transform = `rotate(${-R.engine.camera()[5]}rad)`;
