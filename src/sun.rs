@@ -108,35 +108,51 @@ pub fn upper_limb(p: AzAlt) -> f64 {
 }
 
 pub struct Moon {
+    /// As seen from the ground: parallax and refraction are in.
     pub pos: AzAlt,
+    /// Apparent altitude of the upper limb, as `upper_limb` is for the sun.
+    pub limb: f64,
     /// Illuminated fraction 0..1
     pub lit: f64,
 }
 
 pub fn moon(ms: f64, lat: f64, lon: f64) -> Moon {
-    let d = ms / DAY_MS + 2_440_587.5 - 2_451_545.0;
+    let d = (ms + 69_000.0) / DAY_MS + 2_440_587.5 - 2_451_545.0;
     let r = |x: f64| x.to_radians();
     let l = 218.316 + 13.176396 * d;
     let m = r(134.963 + 13.064993 * d);
     let f = r(93.272 + 13.229350 * d);
     let ds = r(297.850 + 12.190749 * d); // elongation
     let ms_ = r(357.529 + 0.98560028 * d);
+    // The largest terms of Meeus chapter 47: within 0.1 deg of JPL Horizons, about half a minute of moonrise at mid latitudes.
     let lam = r(l + 6.289 * m.sin() - 1.274 * (m - 2.0 * ds).sin() + 0.658 * (2.0 * ds).sin()
-        - 0.186 * ms_.sin()
-        - 0.114 * (2.0 * f).sin());
-    let b = r(5.128 * f.sin() + 0.281 * (m + f).sin());
-    let dist = 385_001.0 - 20_905.0 * m.cos();
+        + 0.214 * (2.0 * m).sin()
+        - 0.185 * ms_.sin()
+        - 0.114 * (2.0 * f).sin()
+        + 0.059 * (2.0 * ds - 2.0 * m).sin()
+        + 0.057 * (2.0 * ds - ms_ - m).sin()
+        + 0.053 * (2.0 * ds + m).sin()
+        + 0.046 * (2.0 * ds - ms_).sin()
+        - 0.041 * (ms_ - m).sin()
+        - 0.035 * ds.sin()
+        - 0.030 * (ms_ + m).sin());
+    let b = r(5.128 * f.sin() + 0.281 * (m + f).sin() + 0.278 * (m - f).sin() + 0.173 * (2.0 * ds - f).sin()
+        + 0.055 * (2.0 * ds - m + f).sin()
+        + 0.046 * (2.0 * ds - m - f).sin()
+        + 0.033 * (2.0 * ds + f).sin());
+    let dist = 385_001.0 - 20_905.0 * m.cos() - 3_699.0 * (2.0 * ds - m).cos() - 2_956.0 * (2.0 * ds).cos() - 570.0 * (2.0 * m).cos();
     let e = r(23.4397);
     let ra = (lam.sin() * e.cos() - b.tan() * e.sin()).atan2(lam.cos());
     let dec = (b.sin() * e.cos() + b.cos() * e.sin() * lam.sin()).asin();
     let (sl, cl) = lat.to_radians().sin_cos();
     let mut pos = horizontal(gmst(ms) + lon.to_radians() - ra, dec, sl, cl);
     pos.alt -= (6378.0 / dist) * pos.alt.cos(); // parallax
+    let limb = refract(pos.alt + (1737.4 / dist).asin());
     pos.alt = refract(pos.alt);
     let (sra, sdec) = sun_equatorial(ms);
     let psi = (sdec.sin() * dec.sin() + sdec.cos() * dec.cos() * (sra - ra).cos()).clamp(-1.0, 1.0).acos();
     let inc = (149_598_000.0 * psi.sin()).atan2(dist - 149_598_000.0 * psi.cos());
-    Moon { pos, lit: (1.0 + inc.cos()) / 2.0 }
+    Moon { pos, limb, lit: (1.0 + inc.cos()) / 2.0 }
 }
 
 /// Day indices of 21 June and 21 December in a year of `days` days.

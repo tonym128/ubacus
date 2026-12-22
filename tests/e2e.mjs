@@ -171,6 +171,19 @@ await test('pins', 'every tab, the height and the exports follow the chosen pin'
   const active = () => p.evaluate(() => ubacus.state.active);
   const height = async (v) => { await p.evaluate((v) => { const e = document.getElementById('o-eye'); e.value = v; e.onchange({ target: e }); }, v); await measured(2); };
   const alone = await shown(0);
+  // The moon over the skyline: the engine's spans in words, fixed for the day while the clock runs, and one line on a phone.
+  await p.click('#t-day'); await p.waitForTimeout(300);
+  const [spans, says] = await p.evaluate(async () => { const T = await import('./js/time.js'), s = ubacus.state, m = ubacus.engine.pin_moon(0, ...s.day); return [Array.from(m), T.moonUp(m, s.day, s.tz)]; });
+  assert.equal(await txt('d-moonup'), says);
+  // Over an open horizon the moon is up from 13:16 to 21:39 (US Naval Observatory). The Alps take from both ends.
+  console.log(`    moon above skyline ${says}`);
+  assert.ok(spans[0] === 1 && spans[1] > Date.UTC(2026, 8, 16, 11, 21) && spans.at(-1) < Date.UTC(2026, 8, 16, 19, 34), says);
+  const calls = await p.evaluate(async () => { const e = ubacus.engine, f = e.pin_moon.bind(e), d = document.getElementById('r-day'), was = d.value, moon = document.getElementById('d-moon').textContent; let n = 0; e.pin_moon = (...a) => { n++; return f(...a); }; for (const v of [900, 1000, 1100]) { d.value = v; d.oninput({ target: d }); await new Promise((r) => setTimeout(r, 100)); } const moved = document.getElementById('d-moon').textContent !== moon; d.value = was; d.oninput({ target: d }); d.onchange(); delete e.pin_moon; return [n, moved]; });
+  assert.deepEqual(calls, [0, true]);
+  await p.setViewportSize({ width: 375, height: 667 }); await p.locator('#d-moonup').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+  await p.screenshot({ path: `${out}/moon-375.png` });
+  assert.ok(await p.evaluate(() => { const d = document.getElementById('d-moonup'), e = d.parentElement, was = d.textContent; return [was, 'until 03:47 and from 21:59'].every((s) => { d.textContent = s; const ok = e.clientHeight > 0 && e.clientHeight < 45 && e.scrollWidth <= e.clientWidth; d.textContent = was; return ok; }); }));
+  await p.setViewportSize({ width: 1440, height: 900 });
   assert.equal(await p.isVisible('#p-pin'), false);
   assert.equal(await csv(0), 'ubacus-year.csv');
   await p.click('#t-cmp'); await p.click('#b-add'); await p.mouse.click(1100, 330);
