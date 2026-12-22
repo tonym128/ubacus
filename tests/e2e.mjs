@@ -66,8 +66,10 @@ await test('rjukan', 'Rjukan has no sun from about 28 September to 12 March', as
   assert.equal((await row())[0], true, 'no forecast for the day before');
   await p.close();
 });
-// The camera glides for as long as the machine needs, and a popup closes while it does.
-const still = (p) => p.evaluate(async () => { for (let was = '', n = 0; n < 5;) { await new Promise(requestAnimationFrame); const now = ubacus.engine.labels(1).join(); n = now === was ? n + 1 : 0; was = now; } });
+// Panels redraw on a coming frame, however long this machine takes over one.
+const drawn = (p) => p.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+// The camera glides for as long as the machine needs, and a popup closes while it does. Labels show it from above, the heading from the ground.
+const still = (p) => p.evaluate(async () => { for (let was = '', n = 0; n < 5;) { await new Promise(requestAnimationFrame); const now = [...ubacus.engine.labels(1), ...ubacus.engine.camera()].join(); n = now === was ? n + 1 : 0; was = now; } });
 const zermatt = () => open(`lat=46.0207&lon=7.7491&name=Zermatt&tz=Europe/Zurich&time=${Date.UTC(2026, 8, 16, 7, 10)}`);
 await test('shadows', 'shadows on screen agree with the measured times', async () => {
   const p = await zermatt();
@@ -98,6 +100,54 @@ await test('map', 'sunlight map, tabs and screenshots', async () => {
   const [map, pin] = await p.evaluate(() => [ubacus.engine.heat_at(46.0207, 7.7491), ubacus.yearOf(0).reduce((s, d) => s + d.lit, 0) / 365 / 36e5]);
   assert.ok(Math.abs(map - pin) < 0.4, `map ${map}, pin ${pin}`);
   await p.screenshot({ path: `${out}/sunmap.png` });
+  // A period of one's own, against the sun windows measured at the pin on every day of it.
+  const done = () => p.waitForSelector('#b-best:enabled', { timeout: 60000 });
+  await p.evaluate(() => { const e = ubacus.engine, f = e.start_heat_spans.bind(e); window.began = 0; e.start_heat_spans = (...a) => { f(...a); began++; }; });
+  const again = async (f, v) => { const n = await p.evaluate(() => began); await p.evaluate(f, v); await p.waitForFunction((n) => began > n, n); assert.ok(await p.isHidden('#best')); await done(); };
+  const pick = (...v) => again((v) => document.querySelectorAll('#period select').forEach((s, i) => { s.value = v[i]; s.dispatchEvent(new Event('change')); }), v);
+  const both = () => p.evaluate(async () => {
+    const T = await import('./js/time.js'), s = ubacus.state, [m0, m1, h0, h1] = s.span, y = T.parts(s.time, s.tz).y, to = h1 > h0 ? h1 : h1 + 24, last = T.zoned(y + (m1 < m0), m1 + 1, 1, 0, 0, s.tz);
+    let sum = 0, n = 0;
+    for (let d = 1; T.zoned(y, m0, d, 0, 0, s.tz) < last; d++, n++) {
+      const a = T.zoned(y, m0, d, h0, 0, s.tz), b = T.zoned(y, m0, d, to, 0, s.tz);
+      for (const k of [0, 1]) for (const [p, q] of ubacus.dayInfo(0, T.zoned(y, m0, d + k, 12, 0, s.tz)).windows) sum += Math.max(0, Math.min(b, q) - Math.max(a, p));
+    }
+    return [ubacus.engine.heat_at(46.0207, 7.7491), sum / n / 36e5, document.getElementById('heat-max').textContent];
+  });
+  const agree = async (what, tol = 0.15) => { const [m, want, max] = await both(); console.log(`    ${what}: map ${m.toFixed(2)} h, pin ${want.toFixed(2)} h, scale to ${max}`); assert.ok(Math.abs(m - want) < tol, what); assert.match(max, /^[\d.]+ h a day or more$/); return m; };
+  assert.ok(await p.isHidden('#period'));
+  await p.focus('#heat-kind [data-k=custom]'); await p.keyboard.press('Enter'); await done();
+  await agree('April to September', 0.2);
+  await p.keyboard.press('Tab');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'First month');
+  await pick(4, 9, 16, 24);
+  const late = await agree('after 16:00');
+  assert.match(p.url(), /&sun=4_9_16_24\b/);
+  await p.screenshot({ path: `${out}/custom.png` });
+  await p.mouse.move(800, 380); await p.waitForTimeout(100); await p.mouse.move(803, 380);
+  const over = (await p.textContent('#tip')).match(/^([\d.]+ h of sun)/)[1];
+  await p.mouse.down(); await p.mouse.up();
+  assert.ok((await p.textContent('#spot p')).endsWith(over));
+  await p.keyboard.press('Escape');
+  await p.click('#b-best');
+  assert.ok(await p.locator('#best li').count());
+  // The clock in another zone moves the hours, and another year is counted afresh.
+  const change = (id, v) => again(([id, v]) => { const e = document.getElementById(id); e.value = v; e.onchange({ target: e }); }, [id, v]);
+  await change('o-tz', 'Asia/Tokyo');
+  assert.ok(await agree('after 16:00 in Tokyo') > late + 2);
+  await change('o-tz', 'Europe/Zurich');
+  await change('date', '2027-09-16');
+  await agree('after 16:00 in 2027');
+  await change('date', '2026-09-16');
+  await pick(12, 3, 9, 15);
+  await agree('December to March, 9:00 to 15:00');
+  await pick(6, 7, 20, 8);
+  await agree('overnight');
+  await pick(12, 12, 22, 24);
+  assert.equal(await agree('no sun at all'), 0);
+  await p.click('#heat-kind [data-k=year]'); await done();
+  assert.ok(await p.isHidden('#period'));
+  assert.equal(await p.evaluate(() => ubacus.engine.heat_at(46.0207, 7.7491)), map, 'the year is as it was');
   // The sunniest spots, from the keyboard.
   const spots = () => p.evaluate(() => { const a = ubacus.engine.sunniest(+document.getElementById('best-slope').value, +document.getElementById('best-dist').value); return Array.from({ length: a.length / 6 }, (_, i) => ({ lat: a[i * 6], lon: a[i * 6 + 1], h: a[i * 6 + 2], map: ubacus.engine.heat_at(a[i * 6], a[i * 6 + 1]), d: a[i * 6 + 4] })); });
   await p.focus('#b-best'); await p.keyboard.press('Enter');
@@ -141,6 +191,13 @@ await test('map', 'sunlight map, tabs and screenshots', async () => {
   await p.click('#best li button'); await p.click('#best li .row button');
   assert.ok(await gone(), 'moving pin A clears the list');
   assert.deepEqual(await p.evaluate(() => [ubacus.state.pins[0].lat, ubacus.state.pins.length, document.activeElement.id]), [dec[0].lat, 2, 'b-best']);
+  // The custom period fits on a phone too, with the list open.
+  await p.click('#heat-kind [data-k=custom]'); await pick(4, 9, 16, 24);
+  await p.click('#b-best'); await p.click('#best li button');
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: `${out}/custom-375.png` });
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#legend :is(.seg button, select, #b-best), #best li:first-child button, #b-heat')].filter((e) => { const r = e.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || [r.left + 2, r.right - 2].some((x) => !e.contains(document.elementFromPoint(x, r.y + r.height / 2))); }).map((e) => e.outerHTML)), []);
+  await p.click('#b-best');
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.click('#b-best'); await p.click('#b-heat');
   assert.ok(await gone());
@@ -155,7 +212,7 @@ await test('pins', 'every tab, the height and the exports follow the chosen pin'
   // What the page shows, beside what the engine says about pin i. Tabs draw on the next frame.
   const shown = async (i) => {
     const o = {};
-    for (const [t, ids] of [['day', ['p-pin', 'p-name', 'p-sub', 'd-lit2']], ['year', ['y-avg', 'y-say']], ['pv', ['s-avg', 's-say']]]) { await p.click(`#t-${t}`); await p.waitForTimeout(300); for (const id of ids) o[id] = await txt(id); }
+    for (const [t, ids] of [['day', ['p-pin', 'p-name', 'p-sub', 'd-lit2']], ['year', ['y-avg', 'y-say']], ['pv', ['s-avg', 's-say']]]) { await p.click(`#t-${t}`); await drawn(p); for (const id of ids) o[id] = await txt(id); }
     o.eye = +await p.inputValue('#o-eye');
     const want = await p.evaluate(async (i) => { const T = await import('./js/time.js'), W = await import('./js/time-control.js'), y = ubacus.yearOf(i), k = W.pv(i).month, q = ubacus.state.pins[i]; return { lit: T.dur(ubacus.dayInfo(i, ubacus.state.time).lit), avg: T.dur(y.reduce((s, d) => s + d.lit, 0) / y.length), kwh: (k.reduce((s, v) => s + v, 0) / 12).toFixed(1), eye: q.eye, lat: Math.abs(q.lat).toFixed(4), name: q.name || 'Selected place' }; }, i);
     assert.equal(o['d-lit2'], want.lit); assert.equal(o['y-avg'], want.avg); assert.equal(o['s-avg'], want.kwh); assert.equal(o.eye, want.eye); assert.equal(o['p-name'], want.name);
@@ -373,11 +430,23 @@ await test('link', 'a link brings back the view', async () => {
   near(await view(p), v, 'after the terrain and sun map');
   await p.waitForTimeout(500);
   assert.equal(query(p), link.split('?')[1], 'the same link comes out again');
+  // A custom period comes back too, controls and all.
+  await p.click('#heat-kind [data-k=custom]');
+  for (const [i, v] of [11, 2, 9, 15].entries()) await p.locator('#period select').nth(i).selectOption(String(v));
+  link = await share(p);
+  assert.match(link, /&sun=11_2_9_15\b/);
+  await p.close();
+  p = await open(link.split('?')[1], wide);
+  await p.waitForFunction(HEAT, null, { timeout: 60000 });
+  assert.deepEqual(await p.evaluate(() => [ubacus.state.heat, ubacus.state.span, document.getElementById('period').hidden, [...document.querySelectorAll('#period select')].map((s) => +s.value)]), ['custom', [11, 2, 9, 15], false, [11, 2, 9, 15]]);
+  await p.waitForTimeout(500);
+  assert.equal(query(p), link.split('?')[1], 'the same custom link comes out again');
+  await p.click('#heat-kind [data-k=dec]');
   // Standing, looking somewhere, zoomed in.
   await p.click('#b-stand');
   await p.evaluate(() => { ubacus.engine.orbit(0.4, 0.2); ubacus.engine.zoom(0.6, 0.5, 0.5); });
   link = await share(p);
-  await p.waitForTimeout(2500); // the walk down to the pin
+  await still(p); // the walk down to the pin
   v = await view(p);
   assert.ok(v.stand && v.cam[6] === 1);
   await p.close();
@@ -407,6 +476,11 @@ await test('link', 'a link brings back the view', async () => {
   assert.ok(v.cam.every(Number.isFinite), String(v.cam));
   assert.ok(v.cam[1] >= 0.04 && v.cam[2] <= 60000 && Math.abs(v.cam[3] - 46.0207) < 1 && v.cam[8] <= 1.45 && v.cam[9] <= 1.75, String(v.cam));
   await p.close();
+  for (const [sun, want] of [['-5_1e300_-1_99', [1, 12, 0, 24]], ['4.4_9_30_0', [4, 9, 23, 1]], ['4_9_16', null], ['4_9_x_24', null], ['1e999_1_1_1', null]]) {
+    p = await open(`${base}&sun=${sun}`, wide);
+    assert.deepEqual(await p.evaluate(() => ubacus.state.heat && ubacus.state.span), want, sun);
+    await p.close();
+  }
   p = await open(`${base}&cam=_&look=1&cam=5&tab=&sun=&pin=`, { width: 375, height: 667 });
   await p.waitForTimeout(600);
   assert.equal(keys(p), 'lat,lon,time,layer,zoom,tz');
@@ -418,6 +492,8 @@ await test('link', 'a link brings back the view', async () => {
     assert.ok(t[0] >= 0 && t[1] <= 375 && t[3] <= c[2] && (l[1] <= t[0] || l[2] >= t[3]), `${height}: tools ${t}, clock ${c}, legend ${l}`);
   }
   await p.screenshot({ path: `${out}/phone.png` });
+  await p.click('#heat-kind [data-k=custom]');
+  assert.ok(await p.evaluate(() => { const l = document.getElementById('legend'), r = l.getBoundingClientRect(); return l.scrollWidth <= l.clientWidth && r.top >= document.getElementById('find').getBoundingClientRect().bottom && document.getElementById('period').scrollWidth <= document.getElementById('period').clientWidth; }));
   let asked = '';
   p.on('dialog', (d) => { asked = d.defaultValue(); d.dismiss(); });
   await p.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('refused'); }; });

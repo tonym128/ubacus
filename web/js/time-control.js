@@ -37,6 +37,7 @@ export function setTime(ms, fromPlay = false) {
     S.day = [a, T.dayEnd(ms, S.tz)];
     R.engine.set_day(...S.day);
     const y = T.parts(ms, S.tz).y, yk = `${y}${S.tz}`;
+    if (yk !== R.yearKey && S.heat === 'custom') queueHeat();
     if (yk !== R.yearKey) { R.yearKey = yk; R.years = []; R.carpetImg = null; S.starts = T.yearStarts(y, S.tz); R.engine.set_year(S.starts); $('r-year').max = S.starts.length - 2; for (const id of ['x-csv', 'r-csv']) text(id, `Save ${S.starts.length - 1} days as CSV`); }
     if (!Number.isFinite(before) || T.parts(before, S.tz).m !== T.parts(ms, S.tz).m) applyCover();
     if (S.heat === 'day' && !fromPlay) queueHeat();

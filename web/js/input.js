@@ -10,7 +10,7 @@ import { compass, placing, progress, tip, toast } from './ui.js';
 import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged, selectPin } from './place.js';
 import { setDay, setTime, shiftDay, yearOf } from './time-control.js';
 import { refresh, showTab } from './panel.js';
-import { HEATS, setHeat, startHeat } from './sunmap.js';
+import { HEATS, queueHeat, setHeat, startHeat } from './sunmap.js';
 import { clearBest, findBest } from './sunniest.js';
 import { parseCoord, pickHit, search, showHits } from './search.js';
 import { play } from './playback.js';
@@ -119,6 +119,8 @@ export function wire() {
   $('b-north').onclick = () => { const c = R.engine.camera(); if (c[6]) R.engine.look(0, c[8]); else R.engine.set_camera(0, NaN, NaN, false); };
   $('b-heat').onclick = () => setHeat(S.heat ? null : 'year');
   $('heat-kind').replaceChildren(...Object.entries(HEATS).map(([k, s]) => { const b = document.createElement('button'); b.dataset.k = k; b.textContent = s; b.onclick = () => setHeat(k); return b; }));
+  const hours = (a) => Array.from({ length: 24 }, (_, i) => [`${String(i + a).padStart(2, '0')}:00`, i + a]), months = T.MONTHS.map((m, i) => [m, i + 1]);
+  $('period').querySelectorAll('select').forEach((s, i) => { for (const o of [months, months, hours(0), hours(1)][i]) s.add(new Option(...o)); s.value = S.span[i]; s.onchange = () => { S.span[i] = +s.value; queueHeat(); writeUrl(); }; });
   $('b-best').onclick = () => { if ($('best-say').textContent) clearBest(true); else findBest(); };
   $('best-slope').onchange = $('best-dist').onchange = () => { if ($('best-say').textContent) findBest(); };
   $('b-stand').onclick = () => { const on = $('b-stand').getAttribute('aria-pressed') !== 'true'; $('b-stand').setAttribute('aria-pressed', on); R.engine.stand(on); if (!on) R.engine.look_at_pin(false); };

@@ -31,7 +31,9 @@ export function readUrl() {
   S.names = q.get('names') === '1';
   const i = TAGS.indexOf(q.get('pin') || '-');
   if (S.pins[i]) S.active = i;
-  const view = { tab: ['year', 'cmp', 'pv'].find((k) => k === q.get('tab')), sun: Object.keys(HEATS).find((k) => k === q.get('sun')), cam: list('cam', 3), look: list('look', 2), over: {} };
+  const span = list('sun', 4);
+  if (span) S.span = [[1, 12], [1, 12], [0, 23], [1, 24]].map(([a, b], i) => clamp(Math.round(span[i]), a, b));
+  const view = { tab: ['year', 'cmp', 'pv'].find((k) => k === q.get('tab')), sun: span ? 'custom' : Object.keys(HEATS).find((k) => k === q.get('sun')), cam: list('cam', 3), look: list('look', 2), over: {} };
   for (const [k, on] of Object.entries(OVER)) view.over[k] = ['0', '1'].includes(q.get(k)) ? q.get(k) === '1' : !!on;
   return { time: timed, tz: !S.tzAuto, view };
 }
@@ -58,7 +60,7 @@ function putUrl() {
   if (S.pins.length > 1) q.set('pins', S.pins.slice(1).map((o) => [o.lat.toFixed(5), o.lon.toFixed(5), o.eye, o.name.replace(/;/g, ' ')].join(',')).join(';'));
   if (S.active > 0 && S.pins[S.active]) q.set('pin', TAGS[S.active]);
   if (S.tab !== 'day') q.set('tab', S.tab);
-  if (S.heat) q.set('sun', S.heat);
+  if (S.heat) q.set('sun', S.heat === 'custom' ? S.span.join('_') : S.heat);
   if (S.names) q.set('names', 1);
   for (const [k, on] of Object.entries(OVER)) if ($(`o-${k}`).checked !== !!on) q.set(k, 1 - on);
   // Degrees and metres, then the point looked at unless that is the chosen pin.

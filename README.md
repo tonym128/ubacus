@@ -8,14 +8,14 @@ An *ubac* is the shaded side of a valley (the sunny side is the *adret*); an *ab
 
 ## What it does
 
-- **Day**: sunrise and sunset here against an open horizon, time lost to terrain, golden hour as it reaches the pin, moon, and the skyline with the sun's path across it. For the next few days, how much of that sun the forecast cloud leaves.
+- **Day**: sunrise and sunset here against an open horizon, time lost to terrain, golden hour as it reaches the pin, when the moon clears the skyline, and the skyline with the sun's path across it. For the next few days, how much of that sun the forecast cloud leaves.
 - **Year**: every day at a glance, monthly hours, and a full report as a table, PDF or CSV.
-- **Sun map**: the land coloured by hours of direct sun, for a day, a solstice or the year, and the sunniest spots near the pin.
+- **Sun map**: the land coloured by hours of direct sun, for a day, a solstice, the year or any months and hours you choose, and the sunniest spots near the pin.
 - **Compare**: up to four pins side by side. Which bank of the river gets the sun? Choose any pin and every tab and export describes it.
 - **Solar**: monthly yield from three years of hourly radiation with the terrain applied, the best tilt and direction, and panel and battery sizes for the leanest month.
 - **Stand here**: drop to ground level and look around.
 - **Share**: a link that brings back the same view.
-- **Export**: pictures, 1080p video (a day, or a year of first and last sun side by side), PDF, CSV.
+- **Export**: pictures, 1080p video (a day, or a year of first and last sun side by side), PDF, CSV, and a calendar file with the dates the sun leaves and returns.
 
 Old Peakylight links work: `lat`, `lon`, `time`, `tz`, `layer` and `zoom` mean the same thing.
 
