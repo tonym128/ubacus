@@ -2,6 +2,6 @@
   "name": "ubacus",
   "private": true,
   "type": "module",
-  "scripts": { "build": "./build.sh", "start": "npx serve dist", "test": "cargo test && node tests/all.mjs" },
+  "scripts": { "build": "./build.sh", "start": "npx serve dist", "test": "cargo test && node tests/golden.mjs && node tests/all.mjs" },
   "devDependencies": { "playwright-core": "^1.60.0" }
 }
