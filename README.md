@@ -8,12 +8,13 @@ An *ubac* is the shaded side of a valley (the sunny side is the *adret*); an *ab
 
 ## What it does
 
-- **Day**: sunrise and sunset here against an open horizon, time lost to terrain, golden hour, moon, and the skyline with the sun's path across it.
+- **Day**: sunrise and sunset here against an open horizon, time lost to terrain, golden hour as it reaches the pin, moon, and the skyline with the sun's path across it. For the next few days, how much of that sun the forecast cloud leaves.
 - **Year**: every day at a glance, monthly hours, and a full report as a table, PDF or CSV.
-- **Sun map**: the land coloured by hours of direct sun, for a day, a solstice or the year.
-- **Compare**: up to four pins side by side. Which bank of the river gets the sun?
+- **Sun map**: the land coloured by hours of direct sun, for a day, a solstice or the year, and the sunniest spots near the pin.
+- **Compare**: up to four pins side by side. Which bank of the river gets the sun? Choose any pin and every tab and export describes it.
 - **Solar**: monthly yield from three years of hourly radiation with the terrain applied, the best tilt and direction, and panel and battery sizes for the leanest month.
 - **Stand here**: drop to ground level and look around.
+- **Share**: a link that brings back the same view.
 - **Export**: pictures, 1080p video (a day, or a year of first and last sun side by side), PDF, CSV.
 
 Old Peakylight links work: `lat`, `lon`, `time`, `tz`, `layer` and `zoom` mean the same thing.
@@ -55,6 +56,7 @@ Browser tests record what the data services send in `tests/out/fixtures` and rep
 | `src/dem.rs` | Elevation grids, tile decoding, void and spike repair |
 | `src/horizon.rs` | Skyline, daily sun windows, year |
 | `src/solar.rs` | Photovoltaic yield |
+| `src/spots.rs` | The sunniest spots on the sun map |
 | `src/render.rs`, `src/shaders/` | WebGL2 renderer |
 | `src/engine.rs` | State, scheduling, the JavaScript API |
 | `src/pdf.rs`, `src/mp4.rs` | File writers |
@@ -70,7 +72,7 @@ Browser tests record what the data services send in `tests/out/fixtures` and rep
 
 ## Data
 
-Elevation from [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Imagery from Esri. Maps from OpenStreetMap contributors and OpenTopoMap. Search by [Photon](https://photon.komoot.io). Climate from [Open-Meteo](https://open-meteo.com) (ERA5, CC-BY 4.0; free for non-commercial use). These are shared services with fair-use limits: tiles are cached on the device, and each place is fetched once.
+Elevation from [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/). Imagery from Esri. Maps from OpenStreetMap contributors and OpenTopoMap. Search by [Photon](https://photon.komoot.io). Climate and forecast from [Open-Meteo](https://open-meteo.com) (climate is ERA5, CC-BY 4.0; free for non-commercial use). These are shared services with fair-use limits: tiles are cached on the device, and each place is fetched once, apart from the forecast, which is refreshed at most once an hour.
 
 ## License
 
