@@ -42,4 +42,19 @@ export function dur(ms) {
   const m = Math.round(Math.abs(ms) / 6e4), h = Math.floor(m / 60);
   return h ? `${h} h ${pad(m % 60)} m` : `${m} min`;
 }
+// When golden light reaches the pin: direct sun (d.windows) while the sun is lower than 6 degrees.
+// `day` is [start, end]; `six` is when the sun climbs past 6 degrees and sinks back, NaN where it does not.
+export function golden(d, day, six, tz) {
+  const [a, b] = day, [up, down] = six, low = [];
+  if (up > down) low.push([down, up]);
+  else {
+    if (Number.isFinite(up)) low.push([a, up]);
+    if (Number.isFinite(down)) low.push([down, b]);
+    if (!low.length && d.noonAlt < 6) low.push([a, b]);
+  }
+  const s = low.flatMap(([p, q]) => d.windows.map(([x, y]) => [Math.max(p, x), Math.min(q, y)])).filter(([x, y]) => y - x >= 6e4);
+  if (!s.length) return low.length && d.up >= 6e4 ? 'blocked by terrain' : 'none today';
+  if (s[0][0] <= a && s[0][1] >= b) return 'all day';
+  return s.map(([x, y]) => `${clock(x, tz)}–${clock(y, tz)}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
+}
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

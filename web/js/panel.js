@@ -42,8 +42,7 @@ function renderDay(ready) {
   jump('rise', d.rise); jump('set', d.set); jump('noon', d.noon);
   text('d-noon', `${T.clock(d.noon, tz)}, ${d.noonAlt.toFixed(0)}° high`);
   text('d-up', T.dur(d.up));
-  const g = R.engine.crossing(...S.day, 6);
-  text('d-gold', [Number.isFinite(d.rise) && Number.isFinite(g[0]) ? `${T.clock(d.rise, tz)}–${T.clock(g[0], tz)}` : '', Number.isFinite(d.set) && Number.isFinite(g[1]) ? `${T.clock(g[1], tz)}–${T.clock(d.set, tz)}` : ''].filter(Boolean).join(' and ') || 'none today');
+  text('d-gold', ready ? T.golden(d, S.day, R.engine.crossing(...S.day, 6), tz) : '–');
   const m = T.parts(S.time, tz).m - 1, y = pv(0);
   text('d-cloud', `${Math.round(W.monthCloud(S.weather.data, m))}%${S.weather.measured ? '' : ' (estimate)'}`);
   text('d-kwh', y ? `${y.month[m].toFixed(1)} kWh a day` : '–');
