@@ -33,6 +33,9 @@ The about page (`web/about.html`) uses footage and figures recorded from the app
 
     cargo test            # astronomy, terrain, skyline, file formats
     npm i && npm test     # the same, plus the built site in Chromium (uses the live data services)
+    node tests/e2e.mjs map   # one group of browser tests; see the top of the file for the names
+
+Browser tests record what the data services send in `tests/out/fixtures` and replay it afterwards. Delete that folder to fetch afresh.
 
 ## How it works
 
@@ -55,6 +58,7 @@ The about page (`web/about.html`) uses footage and figures recorded from the app
 | `src/render.rs`, `src/shaders/` | WebGL2 renderer |
 | `src/engine.rs` | State, scheduling, the JavaScript API |
 | `src/pdf.rs`, `src/mp4.rs` | File writers |
+| `web/js/app.js`, `web/js/state.js` | Start-up, and the state every other module shares |
 | `web/js/` | Interface, tiles, weather, export |
 
 ## Accuracy

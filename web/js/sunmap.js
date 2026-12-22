@@ -1,0 +1,23 @@
+// The sunlight map.
+import { $, R, S, text } from './state.js';
+
+export const HEATS = { day: 'This day', year: 'Year', jun: 'June 21', dec: 'Dec 21' };
+let heatT = 0;
+export function queueHeat() { clearTimeout(heatT); heatT = setTimeout(() => S.heat && startHeat(), 250); }
+export function startHeat() {
+  const st = S.starts, k = S.heat, mid = (i) => st[Math.min(i, st.length - 2)];
+  const days = k === 'year' ? Array.from({ length: 12 }, (_, m) => mid(Math.round(m * 30.44 + 15))) : [k === 'day' ? S.day[0] : mid(k === 'jun' ? 171 : 354)];
+  const longest = Math.max(...days.map((d) => R.engine.pin_day(0, d, d + 864e5)[5])) / 36e5, mean = days.reduce((s, d) => s + R.engine.pin_day(0, d, d + 864e5)[5], 0) / days.length / 36e5;
+  S.heatMax = Math.max(1, Math.ceil(k === 'year' ? mean : longest));
+  R.engine.start_heat(Float64Array.from(days), k === 'year' ? 20 : 10, S.heatMax);
+  R.engine.set_option('heat', 0.92);
+  heatScale();
+}
+export function heatScale() { text('heat-mid', `${+(S.heatMax / 2).toFixed(1)} h`); text('heat-max', `${S.heatMax} h${S.heat === 'year' ? ' a day' : ''} or more`); }
+export function setHeat(k) {
+  S.heat = k;
+  $('b-heat').setAttribute('aria-pressed', !!k);
+  $('legend').hidden = !k;
+  for (const b of $('heat-kind').children) b.setAttribute('aria-pressed', b.dataset.k === k);
+  if (k) startHeat(); else { R.engine.set_option('heat', 0); R.engine.stop_heat(); }
+}

@@ -1,28 +1,52 @@
 // Drives the built site in Chromium against the live data services. Run ./build.sh first.
 // CHROME=/path/to/chromium overrides the browser. Screenshots and exports land in tests/out.
+// Name groups to run only those: node tests/e2e.mjs rjukan shadows map files pdf video frame. Each stands alone, so they can
+// run side by side, except `frame`, which times the GPU and needs the machine to itself.
+// SOFTWARE_GL=1 draws on the CPU, for machines with no graphics card.
+// FIXTURES=dir replays service responses from dir, and records any that are missing.
 import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 const root = path.resolve(import.meta.dirname, '../dist'), out = path.resolve(import.meta.dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
 const types = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const srv = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(p, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[p.split('.').pop()] || 'application/octet-stream' }); r.end(d); }); });
 await new Promise((r) => srv.listen(0, r));
-const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
-const errors = [];
-async function open(q, viewport = { width: 1440, height: 900 }) {
+const soft = !!process.env.SOFTWARE_GL;
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/chromium', args: soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const errors = [], GROUPS = ['rjukan', 'shadows', 'frame', 'map', 'files', 'pdf', 'video'], only = process.argv.slice(2);
+for (const n of only) assert.ok(GROUPS.includes(n), `unknown group ${n}; choose from ${GROUPS.join(', ')}`);
+const store = process.env.FIXTURES && path.resolve(process.env.FIXTURES);
+if (store) fs.mkdirSync(store, { recursive: true });
+let replayed = 0, recorded = 0;
+async function fixture(route) {
+  const url = route.request().url(), f = path.join(store, createHash('sha256').update(url).digest('hex').slice(0, 32));
+  try {
+    if (!fs.existsSync(`${f}.json`)) {
+      const r = await route.fetch();
+      if (!r.ok()) return await route.fulfill({ response: r });
+      // Body first, then the header file, each moved into place whole: groups may record at the same time.
+      for (const [ext, d] of [['bin', await r.body()], ['json', JSON.stringify({ url, type: r.headers()['content-type'] })]]) { const t = `${f}.${process.pid}.${ext}`; fs.writeFileSync(t, d); fs.renameSync(t, `${f}.${ext}`); }
+      recorded++;
+    } else replayed++;
+    await route.fulfill({ status: 200, contentType: JSON.parse(fs.readFileSync(`${f}.json`)).type, headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(`${f}.bin`) });
+  } catch (e) { await route.abort().catch(() => {}); if (!/closed|disposed|already handled/i.test(String(e))) console.log(`    fixture: ${String(e).split('\n')[0]}`); }
+}
+async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 1440, height: 900 }) {
   const p = await browser.newPage({ viewport, acceptDownloads: true });
+  if (store) await p.route((u) => u.hostname !== 'localhost' && u.protocol.startsWith('http'), fixture);
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`http://localhost:${srv.address().port}/?${q}`);
-  await p.waitForFunction(() => window.ubacus?.engine.year_ready(0), null, { timeout: 90000 });
+  await p.goto(`http://localhost:${srv.address().port}/?${q}${soft ? '&quality=0' : ''}`);
+  await p.waitForFunction(() => window.ubacus?.engine.year_ready(0), null, { timeout: soft ? 240000 : 90000 });
   return p;
 }
-const test = async (name, f) => { const t = Date.now(); await f(); console.log(`ok  ${name}  (${Date.now() - t} ms)`); };
+const test = async (group, name, f) => { if (only.length && !only.includes(group)) return; const t = Date.now(); await f(); console.log(`ok  ${name}  (${Date.now() - t} ms)`); };
 
-await test('Rjukan has no sun from about 28 September to 12 March', async () => {
+await test('rjukan', 'Rjukan has no sun from about 28 September to 12 March', async () => {
   const p = await open(`lat=59.8789&lon=8.5935&layer=relief&tz=Europe/Oslo&time=${Date.UTC(2026, 5, 1, 12)}`);
   const lit = await p.evaluate(() => ubacus.yearOf(0).map((d) => d.lit));
   const first = lit.findIndex((v) => v > 0), last = lit.findLastIndex((v) => v > 0);
@@ -30,8 +54,9 @@ await test('Rjukan has no sun from about 28 September to 12 March', async () => 
   assert.ok(Math.abs(last - 270) <= 4, `leaves on day ${last}`);
   await p.close();
 });
-const p = await open(`lat=46.0207&lon=7.7491&name=Zermatt&tz=Europe/Zurich&time=${Date.UTC(2026, 8, 16, 7, 10)}`);
-await test('shadows on screen agree with the measured times', async () => {
+const zermatt = () => open(`lat=46.0207&lon=7.7491&name=Zermatt&tz=Europe/Zurich&time=${Date.UTC(2026, 8, 16, 7, 10)}`);
+await test('shadows', 'shadows on screen agree with the measured times', async () => {
+  const p = await zermatt();
   const [same, n] = await p.evaluate(() => {
     const e = ubacus.engine, d = ubacus.dayInfo(0, ubacus.state.time), c = document.getElementById('gl');
     let s = 0, k = 0;
@@ -39,8 +64,10 @@ await test('shadows on screen agree with the measured times', async () => {
     return [s, k];
   });
   assert.ok(same >= n - 1, `${same}/${n}`);
+  await p.close();
 });
-await test('a frame costs little', async () => {
+await test('frame', 'a frame costs little', async () => {
+  const p = await zermatt();
   const ms = await p.evaluate(() => {
     const e = ubacus.engine, c = document.getElementById('gl'), g = c.getContext('webgl2'), b = new Uint8Array(4), a = [];
     for (let i = 0; i < 40; i++) { const t = performance.now(); e.snapshot(0, 0, c.width, c.height, ubacus.state.time + i * 6e4 + 1); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, b); a.push(performance.now() - t); }
@@ -48,8 +75,10 @@ await test('a frame costs little', async () => {
   });
   console.log(`    ${ms.toFixed(2)} ms with new shadows`);
   if (!process.env.CI) assert.ok(ms < 16);
+  await p.close();
 });
-await test('sunlight map, tabs and screenshots', async () => {
+await test('map', 'sunlight map, tabs and screenshots', async () => {
+  const p = await zermatt();
   await p.click('#b-heat'); await p.click('#t-year');
   await p.waitForFunction(() => Number.isFinite(ubacus.engine.heat_at(46.0207, 7.7491)), null, { timeout: 60000 });
   const [map, pin] = await p.evaluate(() => [ubacus.engine.heat_at(46.0207, 7.7491), ubacus.yearOf(0).reduce((s, d) => s + d.lit, 0) / 365 / 36e5]);
@@ -59,17 +88,22 @@ await test('sunlight map, tabs and screenshots', async () => {
   for (const t of ['pv', 'cmp', 'day']) await p.click(`#t-${t}`);
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${out}/day.png` });
+  await p.close();
 });
-await test('exports', async () => {
-  await p.evaluate(() => { document.getElementById('x-len').value = '12'; });
-  for (const [sel, sig, at] of [['#x-csv', 'Date,', 0], ['#x-png', 'PNG', 1], ['#x-pdf', '%PDF', 0], ['#x-mp4', 'ftyp', 4]]) {
+for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-png', 'PNG', 1]]], ['pdf', [['#x-pdf', '%PDF', 0]]], ['video', [['#x-mp4', 'ftyp', 4]]]]) await test(group, `exports: ${group}`, async () => {
+  const p = await zermatt();
+  // Three seconds takes the same path as the lengths on offer, in a fraction of the time.
+  await p.evaluate(() => { const l = document.getElementById('x-len'); l.add(new Option('3 seconds', '3')); l.value = '3'; });
+  for (const [sel, sig, at] of kinds) {
     const [d] = await Promise.all([p.waitForEvent('download', { timeout: 300000 }), p.evaluate((s) => document.querySelector(s).click(), sel)]);
     const f = `${out}/${d.suggestedFilename()}`;
     await d.saveAs(f);
     assert.equal(fs.readFileSync(f).toString('latin1', at, at + sig.length), sig);
     await p.waitForTimeout(600);
   }
+  await p.close();
 });
+if (store) console.log(`    fixtures: ${replayed} replayed, ${recorded} recorded`);
 assert.deepEqual(errors, []);
 await browser.close();
 srv.close();

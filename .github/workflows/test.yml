@@ -1,0 +1,42 @@
+name: Test
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: npm install --global binaryen@132.0.0 # wasm-opt
+      - run: npm ci
+      - run: ./build.sh
+      # Recorded tiles and climate, so most runs do not touch the shared data services.
+      - uses: actions/cache@v4
+        with:
+          path: tests/out/fixtures
+          key: fixtures-${{ hashFiles('tests/e2e.mjs') }}
+          restore-keys: fixtures-
+      # Runners have no graphics card. The other groups draw too much to run on a CPU; run `npm test` locally for those.
+      - run: node tests/e2e.mjs rjukan
+        env:
+          CHROME: /usr/bin/google-chrome
+          SOFTWARE_GL: 1
+          FIXTURES: tests/out/fixtures
