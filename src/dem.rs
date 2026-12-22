@@ -131,6 +131,11 @@ impl Dem {
         lv.loaded[slot] = true;
         lv.any = true;
     }
+    /// One tile's heights, as `put` received them.
+    pub fn tile(&self, l: usize, slot: usize) -> Vec<f32> {
+        let (tx, ty) = (slot % TILES * TILE, slot / TILES * TILE);
+        (0..TILE).flat_map(|r| { let o = (ty + r) * N + tx; &self.levels[l].h[o..o + TILE] }).copied().collect()
+    }
     /// Stand-in heights for a tile that has not arrived, interpolated from the next level out.
     pub fn fill(&mut self, l: usize, slot: usize) -> Vec<f32> {
         let mut out = vec![0f32; TILE * TILE];
@@ -261,6 +266,7 @@ mod tests {
             let tx = slot % TILES * TILE;
             let t: Vec<f32> = (0..TILE * TILE).map(|i| (tx + i % TILE) as f32).collect();
             d.put(0, slot, &t);
+            assert_eq!(d.tile(0, slot), t);
         }
         let l = &d.levels[0];
         let y = 700.0;

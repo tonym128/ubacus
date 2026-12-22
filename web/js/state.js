@@ -10,4 +10,4 @@ export const S = {
 export const coord = (p) => `${Math.abs(p.lat).toFixed(4)}° ${p.lat < 0 ? 'S' : 'N'}, ${Math.abs(p.lon).toFixed(4)}° ${p.lon < 0 ? 'W' : 'E'}`;
 export const text = (id, s) => { const e = $(id); if (e.textContent !== s) e.textContent = s; };
 // Modules cannot assign to each other's variables, so everything that gets replaced lives here.
-export const R = { engine: null, pool: null, gen: 0, net: null, exporting: false, day: null, dayKey: '', sky: null, years: [], carpetImg: null, yearKey: '', hits: [], sel: -1, qT: 0, stop: false, last: 0 };
+export const R = { engine: null, pool: null, gen: 0, net: null, exporting: false, day: null, dayKey: '', sky: null, years: [], carpetImg: null, yearKey: '', hits: [], sel: -1, qT: 0, stop: false, last: 0, lost: false, resets: 0 };

@@ -3,7 +3,7 @@ import * as T from './time.js';
 import { $, S, canvas } from './state.js';
 
 let toastT = 0;
-export function toast(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 5000); }
+export function toast(s, ms = 5000) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, ms); }
 export function progress(label, f) { $('load').hidden = f >= 1; $('load').firstElementChild.textContent = label; $('load').querySelector('b').style.transform = `scaleX(${f})`; }
 export const lossText = (ms) => (!Number.isFinite(ms) ? '–' : ms < 45e3 ? 'none' : T.dur(ms));
 export const avg = (a, f) => a.reduce((s, x) => s + f(x), 0) / a.length;

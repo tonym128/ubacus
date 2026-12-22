@@ -10,7 +10,7 @@ import { compass, placing, progress, tip, toast } from './ui.js';
 import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged } from './place.js';
 import { setDay, setTime, shiftDay, yearOf } from './time-control.js';
 import { refresh, showTab } from './panel.js';
-import { HEATS, setHeat } from './sunmap.js';
+import { HEATS, setHeat, startHeat } from './sunmap.js';
 import { parseCoord, pickHit, search, showHits } from './search.js';
 import { play } from './playback.js';
 import { resize } from './loop.js';
@@ -61,7 +61,20 @@ export function wire() {
   canvas.addEventListener('pointerleave', () => { $('tip').hidden = true; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); R.engine.zoom(Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * (e.deltaMode ? 0.04 : 0.0013) * (e.ctrlKey ? 5 : 1)))), ...uv(e)); $('spot').hidden = true; }, { passive: false });
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('The graphics driver reset. Reload the page to continue.'); });
+  // The engine keeps everything but the pictures in ordinary memory, so only those are rebuilt.
+  const RESET = 'The graphics driver reset. Restoring the view.', RELOAD = 'The graphics driver reset and the view did not come back. Reload the page to continue.';
+  // An export can notice the loss first, and what it said must stay up.
+  let resetT = 0;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); R.lost = true; R.resets++; if ($('toast').hidden || !$('toast').textContent.includes('graphics driver')) toast(RESET, 1e9); clearTimeout(resetT); resetT = setTimeout(() => toast(RELOAD, 1e9), 1e4); });
+  canvas.addEventListener('webglcontextrestored', () => {
+    try { R.engine.restore(); } catch (e) { console.error(e); return; } // the message to reload is still on its way
+    R.lost = false; R.carpetImg = null;
+    clearTimeout(resetT);
+    if ([RESET, RELOAD].includes($('toast').textContent)) $('toast').hidden = true;
+    loadImagery();
+    if (S.heat) startHeat();
+    refresh();
+  });
   addEventListener('keydown', (e) => {
     if (e.target.matches('input,select,textarea') || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key, st = 0.04;

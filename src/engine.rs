@@ -69,6 +69,17 @@ impl Engine {
         })
     }
 
+    /// The browser gave back a lost graphics context, empty. Rebuild what was on it; imagery and the sun map are the caller's to reload.
+    pub fn restore(&mut self) -> Result<(), JsError> {
+        self.r = Renderer::new(self.r.canvas.clone(), self.r.quality).map_err(|e| JsError::new(&e))?;
+        self.r.set_levels(&self.dem);
+        for l in 0..LEVELS { for s in 0..TILES * TILES { self.r.put_heights(l, s, &self.dem.tile(l, s)) } }
+        self.light = light(0.0, 0.0, 0.0); // differs from any real one, so the sky is redrawn
+        self.dirty_nrm = [true; 3];
+        self.touch_all();
+        Ok(())
+    }
+
     // --- place ----------------------------------------------------------------------------------------------
     /// Move the map. Returns [zoom, x, y] of the north-west tile for each elevation level.
     pub fn set_anchor(&mut self, lat: f64, lon: f64, zoom: u32) -> Vec<f64> {

@@ -26,17 +26,21 @@ function plate(g, x, y, title, rows) {
 function credit(g, w, h, s) { g.font = `500 ${Math.round(h / 60)}px ${FONT}`; g.textAlign = 'right'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(s, w - 15, h - 13); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(s, w - 16, h - 14); }
 
 export class Exporter {
-  // app: { engine, canvas, state, info(day), credit(), place(), resume() }
+  // app: { engine, canvas, state, lost, resets, info(day), credit(), place(), resume() }
   constructor(app) { this.app = app; }
 
   async session(w, h, fn) {
     const { engine, canvas } = this.app;
+    const resets = this.app.resets;
+    // After a graphics reset the canvas is blank or out of date, even if it has since come back.
+    this.check = () => { if (this.app.lost || this.app.resets !== resets) throw new Error('The graphics driver reset. Try again in a moment.'); };
+    this.check();
     const cam = engine.camera(), t = this.app.state.time, size = [canvas.width, canvas.height];
     this.app.exporting = true;
     engine.set_option('clean', 1);
     engine.set_option('shift_x', 0); engine.set_option('shift_y', 0);
     engine.resize(w, h);
-    try { return await fn(cam); } finally {
+    try { const r = await fn(cam); this.check(); return r; } finally {
       engine.set_option('clean', 0);
       engine.resize(...size);
       this.app.shift();
@@ -114,6 +118,7 @@ export class Exporter {
           plate(g, 28, 28, 'First sun', [['Date', dateStr(d.noon, tz)], ['Sunrise', clock(d.rise, tz)], ['First sun here', none ? 'None today' : clock(d.first, tz)], ['Later by', none ? '–' : dur(Math.max(0, d.first - d.rise))], ['Direct sun', dur(d.lit)], ['Taken by terrain', dur(lost)]]);
           plate(g, w / 2 + 28, 28, 'Last sun', [['Place', this.app.place()], ['Last sun here', none ? 'None today' : clock(d.last, tz)], ['Sunset', clock(d.set, tz)], ['Earlier by', none ? '–' : dur(Math.max(0, d.set - d.last))], ['Average cloud', `${Math.round(this.app.cloud(d.noon))}%`], ['1 kW of panels', Number.isFinite(solar) ? `${solar.toFixed(1)} kWh` : '–']]);
         }
+        this.check();
         credit(g, w, h, this.app.credit());
         const vf = new VideoFrame(c, { timestamp: Math.round(f * 1e6 / fps), duration: Math.round(1e6 / fps) });
         enc.encode(vf, { keyFrame: f % 60 === 0 });
@@ -122,7 +127,7 @@ export class Exporter {
         while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2));
         if (f % 2 === 0) await new Promise((r) => requestAnimationFrame(r));
       }
-    });
+    }).catch((e) => { if (enc.state !== 'closed') enc.close(); mux.free(); throw e; });
     if (done) { enc.close(); mux.free(); return null; }
     await enc.flush();
     enc.close();
@@ -172,6 +177,7 @@ export class Exporter {
       const shot = async (t) => {
         engine.snapshot(0, 0, iw, ih, t);
         const b = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+        this.check();
         return new Uint8Array(await b.arrayBuffer());
       };
       for (const [i, r] of rows.list.entries()) {
