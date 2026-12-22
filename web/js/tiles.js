@@ -40,6 +40,7 @@ export class Pool {
   }
   // Lower `pri` goes first.
   load(job, pri) {
+    touch([job.url, ...(job.over || [])]);
     return new Promise((ok) => { this.queue[job.kind].push({ job, pri, ok, seq: this.id++ }); this.sorted = false; queueMicrotask(() => this.pump()); });
   }
   pump() {
@@ -71,10 +72,53 @@ export class Pool {
   }
 }
 
-// Keep the tile cache from growing without bound: oldest entries go first.
+// When each tile was last asked for, by URL. Cache Storage does not say, and refreshing an entry means rewriting it.
+async function used(run) {
+  const d = await new Promise((ok, no) => {
+    const o = indexedDB.open('ubacus-tiles', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('used');
+    o.onsuccess = () => ok(o.result);
+    o.onerror = () => no(o.error);
+  });
+  try {
+    return await new Promise((ok, no) => {
+      const t = d.transaction('used', 'readwrite'), out = run(t.objectStore('used'));
+      t.oncomplete = () => ok(out);
+      t.onabort = () => no(t.error);
+    });
+  } finally { d.close(); }
+}
+// Going somewhere asks for all its tiles at once, so this is one transaction per place, begun before any tile is stored.
+let asked = new Set(), saved = Promise.resolve();
+function touch(urls) {
+  if (!asked.size) saved = saved.then(() => {
+    const now = Date.now(), list = asked;
+    asked = new Set();
+    return used((s) => { for (const u of list) s.put(now, u); });
+  }).catch(() => { /* storage unavailable */ });
+  for (const u of urls) asked.add(u);
+}
+// The tiles to drop: least recently used first. Those never recorded go before the rest, in the order given.
+export function stale(urls, last, max) {
+  const t = (u) => last.get(u) ?? 0;
+  return [...urls].sort((a, b) => t(a) - t(b)).slice(0, Math.max(0, urls.length - max));
+}
+// Keep the tile cache from growing without bound.
 export async function trimCache(max = 4000) {
   try {
-    const c = await caches.open('ubacus-tiles-v1'), k = await c.keys();
-    for (const r of k.slice(0, Math.max(0, k.length - max))) await c.delete(r);
+    const c = await caches.open('ubacus-tiles-v1'), urls = (await c.keys()).map((r) => r.url);
+    if (urls.length <= max) return;
+    await saved;
+    const last = new Map(), have = new Set(urls), old = Date.now() - 864e5;
+    await used((s) => {
+      s.openCursor().onsuccess = ({ target: { result: q } }) => {
+        if (!q) return;
+        last.set(q.key, q.value);
+        // Forget tiles that are gone, but not ones another tab may still be fetching.
+        if (q.value < old && !have.has(q.key)) q.delete();
+        q.continue();
+      };
+    }).catch(() => {});
+    for (const u of stale(urls, last, max)) await c.delete(u);
   } catch { /* storage unavailable */ }
 }

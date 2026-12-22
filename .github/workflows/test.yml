@@ -26,6 +26,7 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - run: npm install --global binaryen@132.0.0 # wasm-opt
+      - run: node tests/tiles.mjs
       - run: npm ci
       - run: ./build.sh
       # Recorded tiles and climate, so most runs do not touch the shared data services.
