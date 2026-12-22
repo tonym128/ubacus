@@ -8,6 +8,7 @@ import { progress, toast } from './ui.js';
 import { pvCache, setTime } from './time-control.js';
 import { refresh, renderPlace, showTab } from './panel.js';
 import { startHeat } from './sunmap.js';
+import { checkBest, clearBest } from './sunniest.js';
 
 export async function goTo(lat, lon, { name = '', keep = false, snap = true } = {}) {
   const my = ++R.gen;
@@ -23,7 +24,7 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   if (far.length) { S.pins = S.pins.filter((p) => !far.includes(p)); toast(`${far.length} comparison pin${far.length > 1 ? 's were' : ' was'} outside the new map and removed.`); }
   S.active = 0;
   pushPins();
-  if (S.heat) R.engine.set_option('heat', 0);
+  if (S.heat) { R.engine.set_option('heat', 0); clearBest(false); }
   const cam = R.engine.camera();
   R.engine.look_at_pin(snap);
   R.engine.set_camera(snap ? (lat < 0 ? Math.PI - 0.5 : -0.5) : NaN, snap ? 0.5 : cam[1], { 12: 19000, 13: 11000, 14: 6500, 15: 3800 }[S.zoom] * (innerWidth < 820 ? 1.35 : 1), snap);
@@ -109,7 +110,7 @@ export function loadImagery() {
   text('credit', L.credit);
 }
 function pushPins() { R.engine.set_pins(Float64Array.from(S.pins.flatMap((p) => [p.lat, p.lon, p.eye])), S.active); }
-function resetResults() { R.day = null; R.dayKey = ''; R.sky = null; R.years = []; R.carpetImg = null; pvCache.clear(); }
+function resetResults() { R.day = null; R.dayKey = ''; R.sky = null; R.years = []; R.carpetImg = null; pvCache.clear(); checkBest(); }
 // Move or add a pin; only reload terrain when the spot is off the edge of what we have.
 export function movePin(lat, lon, name = '') {
   if (!R.engine.covers(lat, lon)) return goTo(lat, lon, { name });

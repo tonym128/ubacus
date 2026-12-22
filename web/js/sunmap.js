@@ -1,6 +1,7 @@
 // The sunlight map.
 import { solstices } from './time.js';
 import { $, R, S, text } from './state.js';
+import { clearBest } from './sunniest.js';
 
 export const HEATS = { day: 'This day', year: 'Year', jun: 'June 21', dec: 'Dec 21' };
 let heatT = 0;
@@ -12,6 +13,7 @@ export function startHeat() {
   S.heatMax = Math.max(1, Math.ceil(k === 'year' ? mean : longest));
   R.engine.start_heat(Float64Array.from(days), k === 'year' ? 20 : 10, S.heatMax);
   R.engine.set_option('heat', 0.92);
+  clearBest(false);
   heatScale();
 }
 export function heatScale() { text('heat-mid', `${+(S.heatMax / 2).toFixed(1)} h`); text('heat-max', `${S.heatMax} h${S.heat === 'year' ? ' a day' : ''} or more`); }
@@ -20,5 +22,5 @@ export function setHeat(k) {
   $('b-heat').setAttribute('aria-pressed', !!k);
   $('legend').hidden = !k;
   for (const b of $('heat-kind').children) b.setAttribute('aria-pressed', b.dataset.k === k);
-  if (k) startHeat(); else { R.engine.set_option('heat', 0); R.engine.stop_heat(); }
+  if (k) startHeat(); else { R.engine.set_option('heat', 0); R.engine.stop_heat(); clearBest(false); }
 }
