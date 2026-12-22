@@ -3,17 +3,17 @@ import * as T from './time.js';
 import { LAYERS } from './tiles.js';
 import * as Ch from './charts.js';
 import { FlatMap } from './map2d.js';
-import { $, R, S, TAGS, canvas, coord } from './state.js';
+import { $, R, S, TAGS, canvas, coord, pin, pinTag } from './state.js';
 import { exporter, makeCsv, makePdf, openReport, runExport } from './reports.js';
 import { writeUrl } from './url.js';
 import { compass, placing, progress, tip, toast } from './ui.js';
-import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged } from './place.js';
+import { addPin, applyZone, goTo, loadImagery, movePin, pinsChanged, selectPin } from './place.js';
 import { setDay, setTime, shiftDay, yearOf } from './time-control.js';
 import { refresh, showTab } from './panel.js';
 import { HEATS, setHeat, startHeat } from './sunmap.js';
 import { parseCoord, pickHit, search, showHits } from './search.js';
 import { play } from './playback.js';
-import { resize } from './loop.js';
+import { pinAt, resize } from './loop.js';
 
 export function wire() {
   const ptr = new Map();
@@ -48,14 +48,17 @@ export function wire() {
     const had = ptr.delete(e.pointerId);
     pinch = null;
     if (!had || ptr.size || moved > 6 || e.type !== 'pointerup' || e.button > 0) return;
+    const on = S.mode ? undefined : pinAt(e.clientX, e.clientY);
+    if (on !== undefined) return selectPin(on);
     const q = R.engine.pick(...uv(e));
     if (!q.length) return;
     if (S.mode) { const m = S.mode; placing(0); if (m === 'add') addPin(q[0], q[1]); else movePin(q[0], q[1]); return; }
     const s = $('spot'), h = R.engine.heat_at(q[0], q[1]);
     s.firstElementChild.textContent = `${coord({ lat: q[0], lon: q[1] })}\n${Math.round(q[2])} m${Number.isFinite(h) ? ` · ${h.toFixed(1)} h of sun` : ''}`;
+    s.querySelector('[data-do=move]').textContent = `Move pin ${pinTag() && `${pinTag()} `}here`;
     s.hidden = false;
     s.style.left = `${Math.min(e.clientX + 12, innerWidth - 205)}px`; s.style.top = `${Math.min(e.clientY + 12, innerHeight - 170)}px`;
-    s.onclick = (ev) => { const d = ev.target.dataset.do; if (!d) return; s.hidden = true; if (d === 'add') addPin(q[0], q[1]); else { S.active = 0; movePin(q[0], q[1]); } };
+    s.onclick = (ev) => { const d = ev.target.dataset.do; if (!d) return; s.hidden = true; if (d === 'add') addPin(q[0], q[1]); else movePin(q[0], q[1]); };
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('pointerleave', () => { $('tip').hidden = true; });
@@ -127,8 +130,7 @@ export function wire() {
   $('o-clouds').onchange = (e) => R.engine.set_option('clouds', +e.target.checked);
   $('o-zoom').value = S.zoom;
   $('o-zoom').onchange = (e) => { S.zoom = +e.target.value; $('o-contours').onchange({ target: $('o-contours') }); goTo(S.pins[0].lat, S.pins[0].lon, { keep: true }); };
-  $('o-eye').value = S.pins[0].eye;
-  $('o-eye').onchange = (e) => { const v = Math.max(0, Math.min(300, +e.target.value || 0)); S.pins[0].eye = v; pinsChanged(); };
+  $('o-eye').onchange = (e) => { const v = Math.max(0, Math.min(300, +e.target.value || 0)); e.target.value = pin().eye = v; pinsChanged(); };
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
   for (const z of new Set(['UTC', ...zones, S.tz])) $('o-tz').add(new Option(z.replace(/_/g, ' '), z));
   $('o-tz').onchange = (e) => { S.tzAuto = false; applyZone(e.target.value, true); writeUrl(); };
@@ -144,7 +146,7 @@ export function wire() {
   // chart tooltips
   const tips = {
     'c-sky': (h) => `${compass(h.az)} ${h.az.toFixed(0)}°\nSkyline ${h.alt.toFixed(1)}° high, ${h.dist < 950 ? `${h.dist.toFixed(0)} m` : `${(h.dist / 1000).toFixed(1)} km`} away`,
-    'c-carpet': (h) => { const y = yearOf(0); if (!y) return null; const d = y[h.day]; return `${T.dateStr(d.noon, S.tz, { day: 'numeric', month: 'long' })}, ${T.clock(d.start + h.minute * 6e4, S.tz)}\n${T.dur(d.lit)} of direct sun`; },
+    'c-carpet': (h) => { const y = yearOf(S.active); if (!y) return null; const d = y[h.day]; return `${T.dateStr(d.noon, S.tz, { day: 'numeric', month: 'long' })}, ${T.clock(d.start + h.minute * 6e4, S.tz)}\n${T.dur(d.lit)} of direct sun`; },
     'c-months': (i) => `${T.MONTHS[i]}: ${S.mo.got[i].toFixed(1)} h of sun\n${S.mo.lost[i].toFixed(1)} h lost to terrain`,
     'c-pv': (i) => `${T.MONTHS[i]}: ${S.pv.got[i].toFixed(2)} kWh a day\n${S.pv.lost[i].toFixed(2)} kWh lost to terrain`,
     'c-lines': (i) => `${T.dateStr(S.starts[i] + 432e5, S.tz, { day: 'numeric', month: 'long' })}\n${S.lines.map((l, k) => `${S.pins[k].name || TAGS[k]}: ${(l.v[i] ?? 0).toFixed(1)} h`).join('\n')}`,
@@ -155,7 +157,7 @@ export function wire() {
   }
   $('c-carpet').addEventListener('click', (e) => { const h = $('c-carpet').hit?.(e.offsetX, e.offsetY); if (h) { play(null); const p = T.parts(S.starts[h.day] + 432e5, S.tz); setTime(T.zoned(p.y, p.m, p.d, 0, h.minute, S.tz)); } });
   const strip = (id, f) => { $(id).addEventListener('pointermove', (e) => tip(f(Math.max(0, Math.min(1, e.offsetX / e.target.clientWidth))), e.clientX, e.clientY - 62)); $(id).addEventListener('pointerleave', () => { $('tip').hidden = true; }); };
-  strip('r-day', (f) => { const t = S.day[0] + f * (S.day[1] - S.day[0]), on = R.engine.pin_ready(0) && R.day?.windows.some(([a, b]) => t >= a && t <= b); return `${T.clock(t, S.tz)}\n${on ? 'Direct sun' : R.day && (R.day.always || (t > R.day.rise && t < R.day.set)) ? (R.engine.pin_ready(0) ? 'Behind terrain' : 'Daylight') : 'No sun'}`; });
-  strip('r-year', (f) => { const y = yearOf(0), i = Math.min(S.starts.length - 2, Math.floor(f * (S.starts.length - 1))); return `${T.dateStr(S.starts[i] + 432e5, S.tz, { day: 'numeric', month: 'long' })}${y ? `\n${T.dur(y[i].lit)} of direct sun` : ''}`; });
+  strip('r-day', (f) => { const t = S.day[0] + f * (S.day[1] - S.day[0]), on = R.engine.pin_ready(S.active) && R.day?.windows.some(([a, b]) => t >= a && t <= b); return `${T.clock(t, S.tz)}\n${on ? 'Direct sun' : R.day && (R.day.always || (t > R.day.rise && t < R.day.set)) ? (R.engine.pin_ready(S.active) ? 'Behind terrain' : 'Daylight') : 'No sun'}`; });
+  strip('r-year', (f) => { const y = yearOf(S.active), i = Math.min(S.starts.length - 2, Math.floor(f * (S.starts.length - 1))); return `${T.dateStr(S.starts[i] + 432e5, S.tz, { day: 'numeric', month: 'long' })}${y ? `\n${T.dur(y[i].lit)} of direct sun` : ''}`; });
   addEventListener('resize', resize);
 }

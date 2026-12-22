@@ -2,7 +2,7 @@
 import * as T from './time.js';
 import { LAYERS, demUrl, trimCache } from './tiles.js';
 import * as W from './weather.js';
-import { $, R, S, text } from './state.js';
+import { $, R, S, pin, text } from './state.js';
 import { writeUrl } from './url.js';
 import { progress, toast } from './ui.js';
 import { pvCache, setTime } from './time-control.js';
@@ -16,12 +16,13 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   R.pool.cancel();
   const first = S.pins[0];
   if (!keep) S.pins = [{ lat, lon, eye: first.eye, name }, ...S.pins.slice(1)];
+  const on = keep ? pin() : S.pins[0]; // a new place is the one to show; reloading the same one keeps the choice
   resetResults();
   const lv = R.engine.set_anchor(lat, lon, S.zoom);
   // Comparison pins that are now off the map cannot be measured.
   const far = S.pins.filter((p) => !R.engine.covers(p.lat, p.lon));
   if (far.length) { S.pins = S.pins.filter((p) => !far.includes(p)); toast(`${far.length} comparison pin${far.length > 1 ? 's were' : ' was'} outside the new map and removed.`); }
-  S.active = 0;
+  S.active = Math.max(0, S.pins.indexOf(on));
   pushPins();
   if (S.heat) R.engine.set_option('heat', 0);
   const cam = R.engine.camera();
@@ -112,12 +113,24 @@ export function loadImagery() {
   text('credit', L.credit);
 }
 function pushPins() { R.engine.set_pins(Float64Array.from(S.pins.flatMap((p) => [p.lat, p.lon, p.eye])), S.active); }
-function resetResults() { R.day = null; R.dayKey = ''; R.sky = null; R.years = []; R.carpetImg = null; pvCache.clear(); }
+function resetShown() { R.day = null; R.sky = null; R.carpetImg = null; }
+function resetResults() { resetShown(); R.dayKey = ''; R.years = []; pvCache.clear(); }
+// Describe another pin. Skylines and years are kept per pin, so there is nothing to measure again.
+export function selectPin(i) {
+  if (i === S.active) return;
+  S.active = i;
+  resetShown();
+  pushPins();
+  R.engine.look_at_pin(false);
+  renderPlace();
+  writeUrl();
+  refresh();
+}
+const EDGE = 'That spot is too close to the edge of the loaded map. Choose somewhere nearer the middle, or widen the area in Layers.';
 // Move or add a pin; only reload terrain when the spot is off the edge of what we have.
 export function movePin(lat, lon, name = '') {
-  if (!R.engine.covers(lat, lon)) return goTo(lat, lon, { name });
-  const p = S.pins[S.active];
-  S.pins[S.active] = { lat, lon, eye: p.eye, name };
+  if (!R.engine.covers(lat, lon)) return S.active ? toast(EDGE) : goTo(lat, lon, { name });
+  S.pins[S.active] = { lat, lon, eye: pin().eye, name };
   pinsChanged();
 }
 export function pinsChanged() {
@@ -130,7 +143,7 @@ export function pinsChanged() {
 }
 export function addPin(lat, lon) {
   if (S.pins.length >= 4) return toast('Four pins is the most you can compare. Remove one first.');
-  if (!R.engine.covers(lat, lon)) return toast('That spot is too close to the edge of the loaded map. Choose somewhere nearer the middle, or widen the area in Layers.');
+  if (!R.engine.covers(lat, lon)) return toast(EDGE);
   S.pins.push({ lat, lon, eye: 2, name: '' });
   pinsChanged();
   showTab('cmp');

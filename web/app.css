@@ -48,7 +48,8 @@ table{border-collapse:collapse;width:100%}
 .facts{margin:16px 0 0}.facts div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}.facts dt{color:var(--mute)}.facts dd{margin:0;text-align:right}
 .row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .pin{border-top:1px solid var(--line);padding:10px 0}.pin:first-child{margin-top:12px}
-.pin header{display:flex;align-items:center;gap:8px}.pin header b{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#10141f;font-size:14px;flex:none}
+.pin header{display:flex;align-items:center;gap:8px}.tag,.pin header .tag{width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:#10141f;font-size:14px;font-weight:700;flex:none;opacity:1}.place .tag{float:left;margin:1px 8px 0 0}
+.pin.on{box-shadow:inset 3px 0 var(--sun);padding-left:12px}
 .pin header input{flex:1;min-width:0;background:none;border:1px solid transparent;border-radius:5px;height:32px;padding:0 6px;font-weight:600}.pin header input:hover,.pin header input:focus{border-color:var(--line);background:#0e1320}
 .pin header button{padding:3px 9px;min-height:32px}
 .pin dl{display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0 0;gap:4px}.pin dt{color:var(--mute);font-size:13.5px}.pin dd{margin:0;font-weight:500}
