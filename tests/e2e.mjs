@@ -35,9 +35,10 @@ async function fixture(route) {
     await route.fulfill({ status: 200, contentType: JSON.parse(fs.readFileSync(`${f}.json`)).type, headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(`${f}.bin`) });
   } catch (e) { await route.abort().catch(() => {}); if (!/closed|disposed|already handled/i.test(String(e))) console.log(`    fixture: ${String(e).split('\n')[0]}`); }
 }
-async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 1440, height: 900 }) {
+async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 1440, height: 900 }, setup = () => {}) {
   const p = await browser.newPage({ viewport, acceptDownloads: true });
   if (store) await p.route((u) => u.hostname !== 'localhost' && u.protocol.startsWith('http'), fixture);
+  await setup(p);
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(`http://localhost:${srv.address().port}/?${q}${soft ? '&quality=0' : ''}`);
@@ -47,11 +48,18 @@ async function open(q, viewport = soft ? { width: 480, height: 300 } : { width: 
 const test = async (group, name, f) => { if (only.length && !only.includes(group)) return; const t = Date.now(); await f(); console.log(`ok  ${name}  (${Date.now() - t} ms)`); };
 
 await test('rjukan', 'Rjukan has no sun from about 28 September to 12 March', async () => {
-  const p = await open(`lat=59.8789&lon=8.5935&layer=relief&tz=Europe/Oslo&time=${Date.UTC(2026, 5, 1, 12)}`);
+  const p = await open(`lat=59.8789&lon=8.5935&layer=relief&tz=Europe/Oslo&time=${Date.UTC(2026, 5, 1, 12)}`, undefined, (p) => p.route('https://api.open-meteo.com/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { timezone: 'Europe/Oslo', hourly: { time: Array.from({ length: 96 }, (_, i) => Date.UTC(2026, 4, 31, 22 + i) / 1000), sunshine_duration: Array(96).fill(1800) } } })));
   const lit = await p.evaluate(() => ubacus.yearOf(0).map((d) => d.lit));
   const first = lit.findIndex((v) => v > 0), last = lit.findLastIndex((v) => v > 0);
   assert.ok(Math.abs(first - 70) <= 4, `returns on day ${first}`);
   assert.ok(Math.abs(last - 270) <= 4, `leaves on day ${last}`);
+  // The forecast stands in for 1 to 4 June 2026, with half of every hour sunny.
+  const row = () => p.evaluate(() => new Promise((ok) => setTimeout(() => { const e = document.getElementById('d-sunny'), d = ubacus.dayInfo(0, ubacus.state.time); ok([e.parentElement.hidden, e.textContent, d.lit]); }, 300)));
+  const [hidden, says, sun] = await row(), [, h, m] = says.match(/^about (\d+) h (\d\d) m of /);
+  assert.equal(hidden, false);
+  assert.ok(Math.abs((h * 60 + +m) * 6e4 - sun / 2) < 30 * 6e4, says);
+  await p.click('#b-prev');
+  assert.equal((await row())[0], true, 'no forecast for the day before');
   await p.close();
 });
 const zermatt = () => open(`lat=46.0207&lon=7.7491&name=Zermatt&tz=Europe/Zurich&time=${Date.UTC(2026, 8, 16, 7, 10)}`);

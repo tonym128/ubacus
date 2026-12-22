@@ -45,6 +45,9 @@ function renderDay(ready) {
   text('d-gold', ready ? T.golden(d, S.day, R.engine.crossing(...S.day, 6), tz) : '–');
   const m = T.parts(S.time, tz).m - 1, y = pv(0);
   text('d-cloud', `${Math.round(W.monthCloud(S.weather.data, m))}%${S.weather.measured ? '' : ' (estimate)'}`);
+  const sun = ready ? W.sunny(d, S.forecast) : null;
+  $('d-sunny').parentElement.hidden = sun === null;
+  if (sun !== null) text('d-sunny', sun < 45e4 ? 'little or no sun' : `about ${T.dur(Math.min(d.lit, Math.round(sun / 9e5) * 9e5))} of ${T.dur(d.lit)}`);
   text('d-kwh', y ? `${y.month[m].toFixed(1)} kWh a day` : '–');
   if (!ready) {
     text('d-lit', '–'); text('d-say', 'Reading the terrain…'); text('d-l1', '–'); text('d-l2', '–'); text('d-lit2', '–'); text('d-lost', '–');

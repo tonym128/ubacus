@@ -5,7 +5,7 @@ export const TAGS = 'ABCD';
 export const S = {
   pins: [{ lat: -37.755, lon: 145.697, eye: 2, name: '' }],
   active: 0, time: Date.now(), tz: 'UTC', tzAuto: true, zoom: 13, layer: 'satellite', names: false, tab: 'day',
-  heat: null, play: null, weather: null, mode: 0,
+  heat: null, play: null, weather: null, forecast: null, mode: 0,
 };
 export const coord = (p) => `${Math.abs(p.lat).toFixed(4)}° ${p.lat < 0 ? 'S' : 'N'}, ${Math.abs(p.lon).toFixed(4)}° ${p.lon < 0 ? 'W' : 'E'}`;
 export const text = (id, s) => { const e = $(id); if (e.textContent !== s) e.textContent = s; };

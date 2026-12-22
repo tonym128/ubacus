@@ -59,7 +59,10 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   trimCache();
 }
 async function locate(lat, lon, my) {
-  if (S.tzAuto) W.timezone(lat, lon, R.net.signal).then((tz) => { if (my === R.gen && T.valid(tz)) { applyZone(tz, S.hold); S.hold = false; } }).catch(() => {});
+  const coming = W.forecast(lat, lon, R.net.signal);
+  S.forecast = null;
+  coming.then((f) => { if (my === R.gen) { S.forecast = f; refresh(); } }).catch(() => {});
+  if (S.tzAuto) W.timezone(lat, lon, coming).then((tz) => { if (my === R.gen && T.valid(tz)) { applyZone(tz, S.hold); S.hold = false; } }).catch(() => {});
   S.weather = W.typical(lat, lon);
   applyClimate();
   W.climate(lat, lon, R.net.signal).then((c) => { if (my === R.gen) { S.weather = c; applyClimate(); } }).catch((e) => { if (e.name !== 'AbortError' && my === R.gen) { S.weather.failed = true; refresh(); } });
