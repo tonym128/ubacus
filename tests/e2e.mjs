@@ -53,6 +53,10 @@ await test('rjukan', 'Rjukan has no sun from about 28 September to 12 March', as
   const first = lit.findIndex((v) => v > 0), last = lit.findLastIndex((v) => v > 0);
   assert.ok(Math.abs(first - 70) <= 4, `returns on day ${first}`);
   assert.ok(Math.abs(last - 270) <= 4, `leaves on day ${last}`);
+  // The calendar says the same.
+  const [file] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => document.getElementById('x-ics').click())]), ics = fs.readFileSync(await file.path(), 'utf8');
+  const day = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10).replaceAll('-', ''), sunny = lit.map((v) => v >= 6e4);
+  assert.deepEqual(['leaves-1', 'returns-1'].map((k) => ics.match(new RegExp(`UID:2026-${k}-[^]*?DTSTART;VALUE=DATE:(\\d+)`))?.[1]), [day(sunny.lastIndexOf(true)), day(sunny.indexOf(true))]);
   // The forecast stands in for 1 to 4 June 2026, with half of every hour sunny.
   const row = () => p.evaluate(() => new Promise((ok) => setTimeout(() => { const e = document.getElementById('d-sunny'), d = ubacus.dayInfo(0, ubacus.state.time); ok([e.parentElement.hidden, e.textContent, d.lit]); }, 300)));
   const [hidden, says, sun] = await row(), [, h, m] = says.match(/^about (\d+) h (\d\d) m of /);
@@ -215,7 +219,7 @@ await test('pins', 'every tab, the height and the exports follow the chosen pin'
   assert.equal(await p.isVisible('#p-pin'), false);
   await p.close();
 });
-for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-png', 'PNG', 1]]], ['pdf', [['#x-pdf', '%PDF', 0]]], ['video', [['#x-mp4', 'ftyp', 4]]]]) await test(group, `exports: ${group}`, async () => {
+for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-ics', 'BEGIN:VCALENDAR', 0], ['#x-png', 'PNG', 1]]], ['pdf', [['#x-pdf', '%PDF', 0]]], ['video', [['#x-mp4', 'ftyp', 4]]]]) await test(group, `exports: ${group}`, async () => {
   const p = await zermatt();
   // Three seconds takes the same path as the lengths on offer, in a fraction of the time.
   await p.evaluate(() => { const l = document.getElementById('x-len'); l.add(new Option('3 seconds', '3')); l.value = '3'; });
@@ -225,6 +229,19 @@ for (const [group, kinds] of [['files', [['#x-csv', 'Date,', 0], ['#x-png', 'PNG
     await d.saveAs(f);
     assert.equal(fs.readFileSync(f).toString('latin1', at, at + sig.length), sig);
     await p.waitForTimeout(600);
+  }
+  // The notable dates are the default above. Now every day, against the year.
+  if (group === 'files') {
+    await p.evaluate(() => document.getElementById('b-export').click());
+    await p.selectOption('#x-cal', 'every');
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#x-ics')]), f = `${out}/every-${d.suggestedFilename()}`;
+    await d.saveAs(f);
+    await p.screenshot({ path: `${out}/export.png` });
+    const list = (n) => fs.readFileSync(n, 'utf8').replace(/\r\n /g, '').split('BEGIN:VEVENT').slice(1);
+    const want = await p.evaluate(() => ubacus.yearOf(0).filter((d) => d.lit >= 6e4).map((d) => [d.first, d.last].map((t) => new Date(Math.round(t / 6e4) * 6e4).toISOString().replace(/[-:]|\.\d+/g, ''))));
+    assert.deepEqual(list(f).map((e) => [e.match(/DTSTART:(.*)\r/)[1], e.match(/DTEND:(.*)\r/)[1]]), want);
+    assert.ok(list(f).some((e) => e.includes('behind the skyline')), 'a gap');
+    assert.deepEqual(list(`${out}/${d.suggestedFilename()}`).map((e) => e.match(/UID:\d+-(\w+)/)[1]), ['most', 'least']);
   }
   await p.close();
 });
