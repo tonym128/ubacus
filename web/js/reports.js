@@ -53,3 +53,8 @@ export async function runExport(label, fn) {
 }
 export const makePdf = () => runExport('Report', (p) => exporter.pdf(reportRows(), (renderYear(), R.carpetImg), p));
 export const makeCsv = () => { const r = reportRows(); if (r) exporter.csv(r.all()); else toast('Still measuring this place. Try again in a moment.'); };
+export function makeIcs() {
+  const y = yearOf(S.active), every = $('x-cal').value === 'every';
+  if (!y) return toast('Still measuring this place. Try again in a moment.');
+  if (!exporter.ics(every ? y.map((d) => dayInfo(S.active, d.start)) : y, every)) toast('No direct sun reaches the pin this year, so there is nothing to put in a calendar.');
+}

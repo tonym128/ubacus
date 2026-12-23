@@ -17,6 +17,7 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   R.net?.abort();
   R.net = new AbortController();
   R.pool.cancel();
+  R.mapped = false;
   const first = S.pins[0];
   if (!keep) S.pins = [{ lat, lon, eye: first.eye, name }, ...S.pins.slice(1)];
   const on = keep ? pin() : S.pins[0]; // a new place is the one to show; reloading the same one keeps the choice
@@ -60,6 +61,7 @@ export async function goTo(lat, lon, { name = '', keep = false, snap = true } = 
   if (bad > total * 0.6) { text('d-say', 'The elevation service could not be reached, so there is nothing to measure yet.'); toast('Could not load the terrain. Check your connection and try again.'); return; }
   if (bad) toast(`${bad} of ${total} terrain tiles did not load. Results near them use coarser data.`);
   R.engine.analyse();
+  R.mapped = true;
   if (S.heat) startHeat();
   trimCache();
 }

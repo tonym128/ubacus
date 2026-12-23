@@ -54,6 +54,7 @@
         <div><dt>Noon sun</dt><dd><button data-jump="noon" id="d-noon">–</button></dd></div>
         <div><dt>Golden hour</dt><dd id="d-gold">–</dd></div>
         <div><dt>Moon</dt><dd id="d-moon">–</dd></div>
+        <div><dt>Moon above skyline</dt><dd id="d-moonup">–</dd></div>
         <div hidden><dt>Sun left by cloud, forecast</dt><dd id="d-sunny">–</dd></div>
         <div><dt>Average cloud this month</dt><dd id="d-cloud">–</dd></div>
         <div><dt>1 kW of panels, this month</dt><dd id="d-kwh">–</dd></div>
@@ -87,7 +88,6 @@
         <label>Share from solar <span class="unit"><input id="s-off" type="number" min="1" max="100" step="1" value="80" inputmode="numeric">%</span></label>
         <label>Panel tilt <span class="unit"><input id="s-tilt" type="number" min="0" max="90" step="1" placeholder="best" inputmode="numeric">°</span></label>
         <label>Facing <span class="unit"><input id="s-az" type="number" min="0" max="359" step="1" placeholder="best" inputmode="numeric">°</span></label>
-        <label class="wide">Peak sun hours, if you have measured them <span class="unit"><input id="s-psh" type="number" min="0.2" max="12" step="0.1" placeholder="use climate data" inputmode="decimal">h</span></label>
       </div>
       <h3 id="s-h">A system for the darkest month</h3>
       <table class="tiers"><thead><tr><th></th><th scope="col">Panels</th><th scope="col">Battery</th></tr></thead><tbody id="s-tiers"></tbody></table>
@@ -119,6 +119,7 @@
 
 <div id="legend" hidden>
   <div class="seg" id="heat-kind"></div>
+  <div id="period" role="group" aria-label="Months and hours to count" hidden><select aria-label="First month"></select><span>to</span><select aria-label="Last month"></select><select aria-label="From hour"></select><span>to</span><select aria-label="To hour"></select></div>
   <div class="ramp"></div><div class="scale"><span>0 h</span><span id="heat-mid"></span><span id="heat-max"></span></div>
   <div class="best"><select id="best-slope" aria-label="Steepest ground to include"><option value="90">Any slope</option><option value="10">Up to 10°</option><option value="20" selected>Up to 20°</option><option value="30">Up to 30°</option></select><select id="best-dist" aria-label="Distance from pin A"><option value="1000">Within 1 km</option><option value="2000">Within 2 km</option><option value="5000" selected>Within 5 km</option><option value="1e9">Any distance</option></select><button id="b-best" aria-expanded="false" aria-controls="best" disabled>Sunniest spots</button></div>
   <p id="best-say" class="fine" role="status"></p>
@@ -146,7 +147,9 @@
       <label>Length<select id="x-len"><option value="12">12 seconds</option><option value="24" selected>24 seconds</option><option value="60">1 minute</option></select></label>
       <label class="sw"><input type="checkbox" id="x-spin" checked>Circle the pin once</label>
       <button id="x-mp4" class="solid">Make video</button></section>
-    <section><h3>Report</h3><p>Monthly table, yearly chart and pictures of first and last sun.</p><button id="x-pdf" class="solid">Save PDF</button><button id="x-csv">Save 365 days as CSV</button></section>
+    <section><h3>Report</h3><p>Monthly table, yearly chart and pictures of first and last sun.</p><button id="x-pdf" class="solid">Save PDF</button><button id="x-csv">Save 365 days as CSV</button>
+      <label>Calendar<select id="x-cal"><option value="notable">Notable dates only</option><option value="every">Every day, first to last sun</option></select></label>
+      <button id="x-ics">Save for calendar</button></section>
   </div>
   <div id="x-prog" hidden><progress max="1" value="0"></progress><button id="x-stop">Stop</button></div>
 </dialog>

@@ -38,6 +38,9 @@ pub struct Engine {
     fills: VecDeque<(usize, usize)>,
     heat_q: VecDeque<(Light, f32)>,
     heat_map: Vec<f32>,
+    heat_on: bool,
+    /// The hours that a 1 in the map stands for.
+    heat_unit: f32,
     heat_done: f32,
     heat_all: f32,
     opts: Opts,
@@ -66,7 +69,7 @@ impl Engine {
         Ok(Engine {
             r, dem: Dem::new(0.0, 0.0, 13), cam: Camera::new(), pins: vec![], active: 0, analysing: false, hmax: 0.0, time: 0.0, day: [0.0, DAY_MS], starts: vec![],
             light: l, paths: vec![], dirty_paths: true, dirty_light: true, dirty_shadow: true, dirty_nrm: [true; 3], dirty_mips: false, last_nrm: 0.0, last_mip: 0.0, draw: true,
-            fills: VecDeque::new(), heat_q: VecDeque::new(), heat_map: vec![], heat_done: 0.0, heat_all: 1.0,
+            fills: VecDeque::new(), heat_q: VecDeque::new(), heat_map: vec![], heat_on: false, heat_unit: 1.0, heat_done: 0.0, heat_all: 1.0,
             opts: Opts { clouds: false, cover: 0.3, cloud_base: 2000.0, time: 0.0, contours: 0.0, heat: 0.0, heat_max: 12.0, heat_share: 1.0, gain: 1.0, snow: 2500.0 },
             path_on: true, idle: 0.0, scale: 1.0, avg: 8.0, clean: false, capped: false, slow_avg: 0.0, at_floor: 0, climate: None,
         })
@@ -391,7 +394,7 @@ impl Engine {
         let slow = self.scale < 0.85;
         if self.dirty_light || (self.dirty_shadow && (!loading || t0 - self.last_mip < 20.0 || t0 - self.last_nrm < 20.0)) { self.relight(slow) }
 
-        if !self.heat_q.is_empty() {
+        if self.heat_on {
             let n = [3, 5, 10][self.r.quality.min(2) as usize];
             for _ in 0..n {
                 let Some((l, h)) = self.heat_q.pop_front() else { break };
@@ -400,7 +403,7 @@ impl Engine {
             }
             self.dirty_shadow = true;
             self.draw = true;
-            if self.heat_q.is_empty() { self.heat_map = self.r.heat_read(); out |= HEAT }
+            if self.heat_q.is_empty() { self.heat_on = false; self.heat_map = self.r.heat_read().iter().map(|h| h * self.heat_unit).collect(); out |= HEAT }
         }
 
         if self.analysing {
@@ -522,7 +525,7 @@ impl Engine {
 
     fn paint(&mut self, rect: [i32; 4], scale: f64) -> Result<(), JsError> {
         let (l, s) = self.overlays();
-        self.opts.heat_share = if self.heat_q.is_empty() { 1.0 } else { (self.heat_done / self.heat_all).max(0.01) };
+        self.opts.heat_share = if self.heat_q.is_empty() { 1.0 } else { (self.heat_done / self.heat_all).max(0.01) } / self.heat_unit;
         self.r.draw(rect, scale, &self.cam, &self.light, &self.opts, self.hmax, &l, &s, !self.cam.standing).map_err(|e| JsError::new(&e))
     }
 
@@ -557,20 +560,30 @@ impl Engine {
     }
 
     // --- sunlight map ---------------------------------------------------------------------------------------
-    /// Accumulate hours of direct sun over the whole map: weights are hours per sample, averaged by the caller.
+    /// Accumulate hours of direct sun a day over the whole map, averaged over the days that begin at `starts`.
     pub fn start_heat(&mut self, starts: &[f64], step_min: f64, max_hours: f64) {
+        let ends: Vec<f64> = starts.iter().map(|s| s + DAY_MS).collect();
+        self.start_heat_spans(starts, &ends, step_min, max_hours);
+    }
+    /// The same for part of each day. Steps are stretched or squeezed to fill each span exactly.
+    /// The map is kept in half floats, which lose a little of every small number added to a large one, so this counts whole
+    /// steps and turns them into hours afterwards.
+    pub fn start_heat_spans(&mut self, starts: &[f64], ends: &[f64], step_min: f64, max_hours: f64) {
+        self.heat_unit = (step_min / 60.0 / starts.len() as f64) as f32;
         self.r.heat_clear();
         self.heat_q.clear();
         self.heat_map.clear();
-        let w = (step_min / 60.0 / starts.len() as f64) as f32;
-        for &s in starts {
-            let mut t = s + step_min * 30_000.0;
-            while t < s + DAY_MS {
-                let l = light(t, self.dem.lat, self.dem.lon);
+        for (&s, &e) in starts.iter().zip(ends) {
+            let n = ((e - s) / 60_000.0 / step_min).round();
+            let min = (e - s) / 60_000.0 / n;
+            // Sixty-fourths of a step add up without loss; an ordinary day is exactly one.
+            let w = ((min / step_min * 64.0).round() / 64.0) as f32;
+            for i in 0..n as usize {
+                let l = light(s + (i as f64 + 0.5) * min * 60_000.0, self.dem.lat, self.dem.lon);
                 if l.up > 0.0 { self.heat_q.push_back((l, w)) }
-                t += step_min * 60_000.0;
             }
         }
+        self.heat_on = true; // even with no sun to add: the answer is then 0 h everywhere
         // Visit sun positions in a scattered order, so the map looks right early and only sharpens.
         let v: Vec<_> = self.heat_q.drain(..).collect();
         let n = v.len();
@@ -582,7 +595,7 @@ impl Engine {
         self.opts.heat_max = max_hours as f32;
         self.draw = true;
     }
-    pub fn stop_heat(&mut self) { self.heat_q.clear(); self.heat_map.clear(); self.r.heat_clear(); self.draw = true }
+    pub fn stop_heat(&mut self) { self.heat_on = false; self.heat_q.clear(); self.heat_map.clear(); self.r.heat_clear(); self.draw = true }
     /// The hours that all but the sunniest 2% of the map fall below, for a colour scale that uses its whole range.
     pub fn heat_top(&self) -> f64 {
         let mut v: Vec<f32> = self.heat_map.iter().step_by(13).copied().collect();
@@ -636,6 +649,11 @@ impl Engine {
     pub fn year_ready(&self, i: usize) -> bool { self.analysing && self.pins.get(i).is_some_and(|p| !self.starts.is_empty() && p.year.days.len() + 1 == self.starts.len()) }
     /// See `Day::flat` for the layout.
     pub fn pin_day(&self, i: usize, start: f64, end: f64) -> Vec<f64> { self.pins[i].sky.day(start, end, None).flat() }
+    /// [1 if the moon is up at all over an open horizon, (from, to)* when it stands clear of the skyline]
+    pub fn pin_moon(&self, i: usize, start: f64, end: f64) -> Vec<f64> {
+        let (up, spans) = self.pins[i].sky.moon(start, end);
+        std::iter::once(up as u8 as f64).chain(spans.into_iter().flat_map(|w| [w.0, w.1])).collect()
+    }
     /// Ten values per day: start, rise, set, noon, noon altitude, up, lit, first, last, always.
     pub fn pin_year(&self, i: usize) -> Vec<f64> { self.pins[i].year.days.iter().flat_map(|d| { let mut v = d.flat(); v.truncate(10); v }).collect() }
     /// Day-by-time picture of the year, RGBA, midnight at the bottom.
@@ -647,7 +665,6 @@ impl Engine {
     }
     /// Skyline angle in degrees then ridge distance in metres, per quarter degree of azimuth.
     pub fn skyline(&self, i: usize) -> Vec<f32> { let s = &self.pins[i].sky; s.ang.iter().map(|a| a.to_degrees()).chain(s.dist.iter().copied()).collect() }
-    pub fn sky_view(&self, i: usize) -> f64 { self.pins[i].sky.sky_view() }
     /// [azimuth, apparent altitude] pairs in degrees between two instants.
     pub fn sun_path(&self, start: f64, end: f64, n: u32) -> Vec<f64> {
         let (la, lo) = self.pins.get(self.active).map_or((self.dem.lat, self.dem.lon), |p| (p.lat, p.lon));
